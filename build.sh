@@ -344,6 +344,12 @@ prepare_payload () {
   for row in "${FILE_ROWS[@]}"; do
     IFS='|' read -r file component member targets upx <<< "$row"
 
+    # the 360k dist gets SVARcom instead of FreeCOM
+    if [ "$file" = COMMAND.COM ] && [ "$format" = 360 ]; then
+      component=svarcom
+      member=COMMAND.COM
+    fi
+
     selected=no
     for target in "$@"; do
       if [[ ",$targets," == *",$target,"* ]]; then
