@@ -508,6 +508,16 @@ make_image () {
     return 1
   fi
 
+}
+
+# Function: finish_image
+# Write the manifest and report after all files have been added.
+finish_image () {
+  local payload="$1" size="$2" number="$3" boot="$4"
+  local img="$OUTPUT_DIR/$size/${size}_${number}.img" actual
+  shift 4
+
+  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
   write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
   {
     echo
@@ -532,12 +542,84 @@ report_payload () {
   done | sort
 }
 
+# Function: try_driver
+# Try a complete driver directory on a temporary copy of the floppy.
+# Keep the original image unchanged if the directory does not fit.
+try_driver () {
+  local payload="$1" img="$2" driver="$3"
+  local trial="$STAGE_DIR/nic-trial.img" output actual
+
+  cp "$img" "$trial" || die "cannot copy $img"
+
+  if [ ! -d "$payload/NIC" ]; then
+    mmd -i "$trial" ::NIC || die "cannot create NIC directory"
+  fi
+
+  if ! output="$(mcopy -s -i "$trial" "$driver" ::NIC/ 2>&1)"; then
+    case "$output" in
+      *"Disk full"*) return 1 ;;
+      *) die "cannot copy $driver: $output" ;;
+    esac
+  fi
+
+  actual="$(free_bytes "$trial")" || die "cannot determine free space: $trial"
+  [ "$actual" -ge "$RESERVE" ] || return 1
+
+  mv -f "$trial" "$img" || die "cannot update $img"
+}
+
+# Function: build_driver_disks
+# Add complete driver directories in alphabetical order.
+# Start a new floppy with runtime files when the next driver does not fit.
+build_driver_disks () {
+  local payload="$1" size="$2" number="$3" boot="$4"
+  local img driver file
+
+  for driver in "$DISTFILES_DIR/NIC/"*/; do
+    [ -d "$driver" ] || continue
+    driver="${driver%/}"
+    img="$OUTPUT_DIR/$size/${size}_${number}.img"
+
+    if ! try_driver "$payload" "$img" "$driver"; then
+      if [ "$boot" = no ] && [ ! -d "$payload/NIC" ]; then
+        die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
+      fi
+
+      finish_image "$payload" "$size" "$number" "$boot" "${PAYLOAD_FILES[@]}"
+
+      number=$((number + 1))
+      boot=no
+      payload="$STAGE_DIR/payload-$size-$number"
+      prepare_payload "$payload" "$size" runtime
+      make_image "$payload" "$size" "$number" "DOS_TCPIP_$number" no "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
+
+      img="$OUTPUT_DIR/$size/${size}_${number}.img"
+      try_driver "$payload" "$img" "$driver" || die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
+    fi
+
+    # Keep the files in the payload for the existing per-image manifest.
+    mkdir -p "$payload/NIC"
+    cp -R "$driver" "$payload/NIC/"
+    while IFS= read -r file; do
+      PAYLOAD_FILES+=("${file#"$payload/"}")
+    done < <(find "$payload/NIC/${driver##*/}" -type f | sort)
+
+    echo "NIC: ${driver##*/} -> $size KiB disk $number"
+  done
+
+  finish_image "$payload" "$size" "$number" "$boot" "${PAYLOAD_FILES[@]}"
+}
+
 # Function: build_images
-# Build all four floppy formats from the file table.
+# Build all four floppy formats from the file table and NIC directories.
 build_images () {
-  local payload size
+  local payload size number boot
+
+  [ -d "$DISTFILES_DIR/NIC" ] || die "missing driver directory: $DISTFILES_DIR/NIC"
 
   for size in "${SIZES[@]}"; do
+    number=1
+    boot=yes
     payload="$STAGE_DIR/payload-$size-1"
 
     if [ "$size" = 360 ]; then
@@ -548,11 +630,29 @@ build_images () {
 
     make_image "$payload" "$size" 1 DOS_TCPIP_1 yes "${PAYLOAD_FILES[@]}" || die "disk 1 payload does not fit $size KiB"
 
-    if [ "$size" = 360 ]; then
-      payload="$STAGE_DIR/payload-$size-2"
-      prepare_payload "$payload" "$size" runtime net
-      make_image "$payload" "$size" 2 DOS_TCPIP_2 no "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
+    case "$size" in
+      360)
+        finish_image "$payload" "$size" 1 yes "${PAYLOAD_FILES[@]}"
+        payload="$STAGE_DIR/payload-$size-2"
+        prepare_payload "$payload" "$size" runtime net
+        make_image "$payload" "$size" 2 DOS_TCPIP_2 no "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
+        finish_image "$payload" "$size" 2 no "${PAYLOAD_FILES[@]}"
+        number=3
+        ;;
+      720)
+        finish_image "$payload" "$size" 1 yes "${PAYLOAD_FILES[@]}"
+        number=2
+        ;;
+    esac
+
+    if [ "$number" -ne 1 ]; then
+      boot=no
+      payload="$STAGE_DIR/payload-$size-$number"
+      prepare_payload "$payload" "$size" runtime
+      make_image "$payload" "$size" "$number" "DOS_TCPIP_$number" no "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
     fi
+
+    build_driver_disks "$payload" "$size" "$number" "$boot"
   done
 }
 
