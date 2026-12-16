@@ -14,7 +14,7 @@ SOURCES_FILE="$PROJECT_DIR/sources.conf"
 FILES_FILE="$PROJECT_DIR/files.conf"
 DEPENDENCIES_FILE="$PROJECT_DIR/dependencies.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
-RESERVE=3072
+RESERVE=8192
 REFRESH=ask
 SIZES=(360 720 1200 1440)
 
@@ -543,6 +543,121 @@ report_payload () {
   done | sort
 }
 
+# Function: generate_nic_menu
+# Generate LOADNIC.BAT from the driver-to-disk mapping.
+generate_nic_menu () {
+  {
+    cat <<'EOF'
+@ECHO OFF
+CLS
+ECHO Select network adapter:
+ECHO.
+EOF
+
+    awk -F'|' '
+      { adapter[++n] = $1; disk[n] = $2 }
+
+      END {
+        keys = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        if (n > length(keys)) exit 1
+
+        half = int((n + 1) / 2)
+
+        for (i = 1; i <= half; i++) {
+          left = sprintf("%s) %s (disk %s)", substr(keys,i,1), adapter[i], disk[i])
+          j = i + half
+          right = j <= n ? sprintf("%s) %s (disk %s)", substr(keys,j,1), adapter[j], disk[j]) : ""
+          printf "ECHO %-35s%s\n", left, right
+        }
+
+        print "ECHO."
+        print "ECHO 0) Cancel"
+        print "CHOICE /C:" substr(keys,1,n) "0 /N \"Select adapter: \""
+        print "IF ERRORLEVEL " (n+1) " GOTO END"
+
+        for (i = n; i >= 1; i--)
+          print "IF ERRORLEVEL " i " GOTO NIC" i
+
+        print "GOTO END"
+
+        for (i = 1; i <= n; i++) {
+          printf ":NIC%d\nSET NICDIR=%s\nSET NICDISK=%s\nGOTO SWITCH\n",
+                 i, adapter[i], disk[i]
+        }
+      }
+    ' "$1"
+
+    cat <<'EOF'
+:SWITCH
+IF EXIST A:\NIC\%NICDIR%\NUL GOTO FOUND
+ECHO Insert DOS_TCPIP_%NICDISK% into drive A:
+PAUSE
+GOTO SWITCH
+
+:FOUND
+A:
+CD \NIC\%NICDIR%
+IF NOT EXIST AUTOLOAD.BAT GOTO DRVSHELL
+CHOICE /C:YN /T:Y,5 "Run AUTOLOAD.BAT? (Y, default in 5) "
+IF ERRORLEVEL 2 GOTO DRVSHELL
+CALL AUTOLOAD.BAT
+GOTO DONE
+
+:DRVSHELL
+ECHO Load the selected NIC driver manually.
+ECHO Type EXIT to resume.
+COMMAND /K CD \NIC\%NICDIR%
+
+:DONE
+A:
+CD \
+
+:END
+SET NICDIR=
+SET NICDISK=
+EOF
+  } | awk '{printf "%s\r\n", $0}' > "$2"
+}
+
+# Function: record_image
+# Preserve the payload list until the generated menu is finalised.
+record_image () {
+  local size="$1" number="$2"
+  shift 2
+  printf '%s\n' "$@" > "$STAGE_DIR/payload-$size-$number.files"
+}
+
+# Function: install_nic_menu
+# Replace the sizing placeholder and produce the final image manifests.
+# Function: install_nic_menu
+# Install the generated menu and produce the final image manifests.
+install_nic_menu () {
+  local size="$1" list number payload img boot file
+  local files
+
+  generate_nic_menu "$NIC_MAP" "$NIC_MENU"
+
+  for list in "$STAGE_DIR/payload-$size-"*.files; do
+    number="${list##*-}"
+    number="${number%.files}"
+    payload="$STAGE_DIR/payload-$size-$number"
+    img="$OUTPUT_DIR/$size/${size}_${number}.img"
+    boot=no
+    [ "$number" != 1 ] || boot=yes
+
+    cp "$NIC_MENU" "$payload/RUNTIME/LOADNIC.BAT"
+    mcopy -i "$img" "$NIC_MENU" ::RUNTIME/LOADNIC.BAT
+
+    files=()
+    while IFS= read -r file; do
+      files+=("$file")
+    done < "$list"
+
+    files+=("RUNTIME/LOADNIC.BAT")
+    finish_image "$payload" "$size" "$number" "$boot" "${files[@]}"
+  done
+}
+
 # Function: try_driver
 # Try a complete driver directory and its dependencies on a temporary copy of the floppy.
 # Keep the original image unchanged if the directory does not fit.
@@ -610,7 +725,7 @@ build_driver_disks () {
         die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
       fi
 
-      finish_image "$payload" "$size" "$number" "$boot" "${PAYLOAD_FILES[@]}"
+      record_image "$size" "$number" "${PAYLOAD_FILES[@]}"
 
       number=$((number + 1))
       boot=no
@@ -640,21 +755,26 @@ build_driver_disks () {
       done < <(find "$payload/NIC/COMMON/$dependency" -type f | sort)
     done <<< "$dependencies"
 
+    printf '%s|%s\n' "${driver##*/}" "$number" >> "$NIC_MAP"
     echo "NIC: ${driver##*/} -> $size KiB disk $number"
   done < <(find "$DISTFILES_DIR/NIC" -mindepth 1 -maxdepth 1 -type d -not -name COMMON | sort)
 
-  finish_image "$payload" "$size" "$number" "$boot" "${PAYLOAD_FILES[@]}"
+  record_image "$size" "$number" "${PAYLOAD_FILES[@]}"
 }
 
 # Function: build_images
 # Build all four floppy formats from the file table and NIC directories.
 build_images () {
-  local payload size number boot
+  local payload size number boot driver
 
   [ -d "$DISTFILES_DIR/NIC" ] || die "missing driver directory: $DISTFILES_DIR/NIC"
   [ -f "$DEPENDENCIES_FILE" ] || die "missing dependency table: $DEPENDENCIES_FILE"
 
   for size in "${SIZES[@]}"; do
+    NIC_MAP="$STAGE_DIR/nic-$size.txt"
+    NIC_MENU="$STAGE_DIR/LOADNIC.BAT"
+    : > "$NIC_MAP"
+
     number=1
     boot=yes
     payload="$STAGE_DIR/payload-$size-1"
@@ -669,15 +789,15 @@ build_images () {
 
     case "$size" in
       360)
-        finish_image "$payload" "$size" 1 yes "${PAYLOAD_FILES[@]}"
+        record_image "$size" 1 "${PAYLOAD_FILES[@]}"
         payload="$STAGE_DIR/payload-$size-2"
         prepare_payload "$payload" "$size" runtime net
         make_image "$payload" "$size" 2 DOS_TCPIP_2 no "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
-        finish_image "$payload" "$size" 2 no "${PAYLOAD_FILES[@]}"
+        record_image "$size" 2 "${PAYLOAD_FILES[@]}"
         number=3
         ;;
       720)
-        finish_image "$payload" "$size" 1 yes "${PAYLOAD_FILES[@]}"
+        record_image "$size" 1 "${PAYLOAD_FILES[@]}"
         number=2
         ;;
     esac
@@ -690,6 +810,7 @@ build_images () {
     fi
 
     build_driver_disks "$payload" "$size" "$number" "$boot"
+    install_nic_menu "$size"
   done
 }
 
