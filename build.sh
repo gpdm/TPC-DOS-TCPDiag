@@ -575,9 +575,7 @@ build_driver_disks () {
   local payload="$1" size="$2" number="$3" boot="$4"
   local img driver file
 
-  for driver in "$DISTFILES_DIR/NIC/"*/; do
-    [ -d "$driver" ] || continue
-    driver="${driver%/}"
+  while IFS= read -r driver; do
     img="$OUTPUT_DIR/$size/${size}_${number}.img"
 
     if ! try_driver "$payload" "$img" "$driver"; then
@@ -605,7 +603,7 @@ build_driver_disks () {
     done < <(find "$payload/NIC/${driver##*/}" -type f | sort)
 
     echo "NIC: ${driver##*/} -> $size KiB disk $number"
-  done
+  done < <(find "$DISTFILES_DIR/NIC" -mindepth 1 -maxdepth 1 -type d -not -name COMMON | sort)
 
   finish_image "$payload" "$size" "$number" "$boot" "${PAYLOAD_FILES[@]}"
 }
