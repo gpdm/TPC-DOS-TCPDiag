@@ -1,0 +1,3 @@
+# Preserve DOS line endings for all source files
+DISTFILES/**/*.BAT text eol=crlf
+DISTFILES/FDCONFIG.SYS text eol=crlf

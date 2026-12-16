@@ -1,5 +1,5 @@
 @ECHO OFF
-SET PATH=A:\;A:\DOS:A:\RUNTIME
+SET PATH=A:\;A:\DOS;A:\RUNTIME
 PROMPT $P$G
 
 REM Initialize RAM disk based on configuration
