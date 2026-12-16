@@ -1,0 +1,27 @@
+@ECHO OFF
+SET PATH=A:\;A:\DOS:A:\RUNTIME
+PROMPT $P$G
+
+REM Initialize RAM disk based on configuration
+REM CONFIG=1 RAM disk disabled 
+REM CONFIG=2 XMS RAM disk
+REM CONFIG=3 Conventional Memory RAM disk
+IF "%CONFIG%"=="1" GOTO COMMON
+IF "%CONFIG%"=="2" TDSK 8
+IF "%CONFIG%"=="3" TDSK 8 /C
+
+:CHECKRAM
+IF NOT EXIST O:\NUL GOTO NORAM
+GOTO SETUPRD
+
+:NORAM
+ECHO RAM disk not available.
+GOTO COMMON
+
+:SETUPRD
+SET RAMDRV=%RAMDRIVE%
+SET TEMP=%RAMDRV%\
+
+:COMMON
+
+:END

@@ -10,6 +10,8 @@ LASTDRIVE=Z
 FILES=20
 BUFFERS=20
 SHELL=A:\COMMAND.COM A:\ /P /E:1024
+SET RAMDRIVE=?:
+
 
 [PLAIN]
 ; intentionally nothing configured for plain boot
