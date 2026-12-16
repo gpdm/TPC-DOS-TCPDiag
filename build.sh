@@ -12,6 +12,7 @@ CACHE_DIR="$BUILD_DIR/cache"
 IMAGE_DIR="$BUILD_DIR/images"
 SOURCES_FILE="$PROJECT_DIR/sources.conf"
 FILES_FILE="$PROJECT_DIR/files.conf"
+DEPENDENCIES_FILE="$PROJECT_DIR/dependencies.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=3072
 REFRESH=ask
@@ -543,11 +544,11 @@ report_payload () {
 }
 
 # Function: try_driver
-# Try a complete driver directory on a temporary copy of the floppy.
+# Try a complete driver directory and its dependencies on a temporary copy of the floppy.
 # Keep the original image unchanged if the directory does not fit.
 try_driver () {
-  local payload="$1" img="$2" driver="$3"
-  local trial="$STAGE_DIR/nic-trial.img" output actual
+  local payload="$1" img="$2" driver="$3" dependencies="$4"
+  local trial="$STAGE_DIR/nic-trial.img" output actual dependency common=no
 
   cp "$img" "$trial" || die "cannot copy $img"
 
@@ -565,6 +566,31 @@ try_driver () {
   actual="$(free_bytes "$trial")" || die "cannot determine free space: $trial"
   [ "$actual" -ge "$RESERVE" ] || return 1
 
+  # Add only dependencies that are not already on this floppy.
+  if [ -d "$payload/NIC/COMMON" ]; then
+    common=yes
+  fi
+  while IFS= read -r dependency; do
+    [ -n "$dependency" ] || continue
+    [ ! -d "$payload/NIC/COMMON/$dependency" ] || continue
+    [ -d "$DISTFILES_DIR/NIC/COMMON/$dependency" ] || die "missing dependency: $dependency (${driver##*/})"
+
+    if [ "$common" = no ]; then
+      mmd -i "$trial" ::NIC/COMMON || die "cannot create COMMON directory"
+      common=yes
+    fi
+
+    if ! output="$(mcopy -s -i "$trial" "$DISTFILES_DIR/NIC/COMMON/$dependency" ::NIC/COMMON/ 2>&1)"; then
+      case "$output" in
+        *"Disk full"*) return 1 ;;
+        *) die "cannot copy dependency $dependency: $output" ;;
+      esac
+    fi
+
+    actual="$(free_bytes "$trial")" || die "cannot determine free space: $trial"
+    [ "$actual" -ge "$RESERVE" ] || return 1
+  done <<< "$dependencies"
+
   mv -f "$trial" "$img" || die "cannot update $img"
 }
 
@@ -573,12 +599,13 @@ try_driver () {
 # Start a new floppy with runtime files when the next driver does not fit.
 build_driver_disks () {
   local payload="$1" size="$2" number="$3" boot="$4"
-  local img driver file
+  local img driver file dependency dependencies
 
   while IFS= read -r driver; do
     img="$OUTPUT_DIR/$size/${size}_${number}.img"
+    dependencies="$(awk -F: -v adapter="${driver##*/}" '$1 == adapter {sub(/\r$/, "", $2); gsub(/,/, "\n", $2); print $2}' "$DEPENDENCIES_FILE" | sort -u)"
 
-    if ! try_driver "$payload" "$img" "$driver"; then
+    if ! try_driver "$payload" "$img" "$driver" "$dependencies"; then
       if [ "$boot" = no ] && [ ! -d "$payload/NIC" ]; then
         die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
       fi
@@ -592,7 +619,7 @@ build_driver_disks () {
       make_image "$payload" "$size" "$number" "DOS_TCPIP_$number" no "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
 
       img="$OUTPUT_DIR/$size/${size}_${number}.img"
-      try_driver "$payload" "$img" "$driver" || die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
+      try_driver "$payload" "$img" "$driver" "$dependencies" || die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
     fi
 
     # Keep the files in the payload for the existing per-image manifest.
@@ -601,6 +628,17 @@ build_driver_disks () {
     while IFS= read -r file; do
       PAYLOAD_FILES+=("${file#"$payload/"}")
     done < <(find "$payload/NIC/${driver##*/}" -type f | sort)
+
+    # Record newly added shared directories in the same payload and manifest.
+    while IFS= read -r dependency; do
+      [ -n "$dependency" ] || continue
+      [ ! -d "$payload/NIC/COMMON/$dependency" ] || continue
+      mkdir -p "$payload/NIC/COMMON"
+      cp -R "$DISTFILES_DIR/NIC/COMMON/$dependency" "$payload/NIC/COMMON/"
+      while IFS= read -r file; do
+        PAYLOAD_FILES+=("${file#"$payload/"}")
+      done < <(find "$payload/NIC/COMMON/$dependency" -type f | sort)
+    done <<< "$dependencies"
 
     echo "NIC: ${driver##*/} -> $size KiB disk $number"
   done < <(find "$DISTFILES_DIR/NIC" -mindepth 1 -maxdepth 1 -type d -not -name COMMON | sort)
@@ -614,6 +652,7 @@ build_images () {
   local payload size number boot
 
   [ -d "$DISTFILES_DIR/NIC" ] || die "missing driver directory: $DISTFILES_DIR/NIC"
+  [ -f "$DEPENDENCIES_FILE" ] || die "missing dependency table: $DEPENDENCIES_FILE"
 
   for size in "${SIZES[@]}"; do
     number=1
