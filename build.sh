@@ -294,7 +294,7 @@ load_files () {
     IFS=, read -r -a target_list <<< "$targets"
     for target in "${target_list[@]}"; do
       case "$target" in
-        boot|runtime) ;;
+        boot|runtime|net) ;;
         *) die "invalid build target: $target ($file)" ;;
       esac
     done
@@ -331,15 +331,26 @@ copy_distfile () {
 # Parameters:
 # - $1: Payload directory
 # - $2: Floppy format in KiB
+# - $3 onwards: Target groups to include
 prepare_payload () {
   local payload="$1" format="$2"
-  local row file component member targets upx dest out
+  local row file component member targets upx dest out target selected
+  shift 2
 
   PAYLOAD_FILES=()
   mkdir -p "$payload"
 
   for row in "${FILE_ROWS[@]}"; do
     IFS='|' read -r file component member targets upx <<< "$row"
+
+    selected=no
+    for target in "$@"; do
+      if [[ ",$targets," == *",$target,"* ]]; then
+        selected=yes
+        break
+      fi
+    done
+    [ "$selected" = yes ] || continue
 
     dest="$file"
     out="$payload/$dest"
@@ -527,10 +538,21 @@ build_images () {
   local payload size
 
   for size in "${SIZES[@]}"; do
-    payload="$STAGE_DIR/payload-$size"
-    prepare_payload "$payload" "$size"
+    payload="$STAGE_DIR/payload-$size-1"
 
-    make_image "$payload" "$size" 1 DOS_TCPIP_1 yes "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
+    if [ "$size" = 360 ]; then
+      prepare_payload "$payload" "$size" boot runtime
+    else
+      prepare_payload "$payload" "$size" boot runtime net
+    fi
+
+    make_image "$payload" "$size" 1 DOS_TCPIP_1 yes "${PAYLOAD_FILES[@]}" || die "disk 1 payload does not fit $size KiB"
+
+    if [ "$size" = 360 ]; then
+      payload="$STAGE_DIR/payload-$size-2"
+      prepare_payload "$payload" "$size" runtime net
+      make_image "$payload" "$size" 2 DOS_TCPIP_2 no "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
+    fi
   done
 }
 
