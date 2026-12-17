@@ -137,7 +137,7 @@ But I'm happy to add more drivers if there's a need for it.
 
 Totally, yes. I'll do that one day.
 
-### Why is <random> tool not included?
+### Why is <random> tool not included?
 
 Most likely because I didn't bother. First and foremost, this is not a general purpose network server thing,
 it started this mainly as a diagnostic and setup aid, especially for dealing with old NICs of unknown working state.
