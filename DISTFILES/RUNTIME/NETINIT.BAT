@@ -1,6 +1,11 @@
 @ECHO OFF
 
 SET MTCPCFG=A:\MTCP.CFG
+IF NOT "%RAMDRV%"=="" SET MTCPCFG=%RAMDRV%\MTCP.CFG
+
+IF NOT "%RAMDRV%"=="" %RAMDRV%
+IF "%RAMDRV%/"=="/" A:
+CD \
 
 REM static definitions, don't override
 SET IP=undef
@@ -16,12 +21,12 @@ SET NETIOADDR=0x300
 
 REM Call SETNIC.BAT to redefine NIC hw parameters
 :SETNIC
-        IF EXIST A:\RUNTIME\SETNIC.BAT CALL A:\RUNTIME\SETNIC.BAT
+        CALL SETNIC.BAT
 
 
 REM Select and load NIC driver
 :LOADNIC
-        CALL A:\RUNTIME\LOADNIC.BAT
+        CALL LOADNIC.BAT
         IF ERRORLEVEL 1 GOTO SKIPLOAD
 
 REM Switch to next disk, if needed
@@ -72,8 +77,8 @@ GOTO LOADNIC
         IF ERRORLEVEL 1 GOTO DHCPFAIL
 
         REM If DHCP succeeded, push IP & Netmask to environment
-        CALL A:\RUNTIME\IPADDR.BAT
-        CALL A:\RUNTIME\NETMASK.BAT
+        CALL IPADDR.BAT
+        CALL NETMASK.BAT
 GOTO ICMPRESPONDER
 
 
@@ -130,7 +135,7 @@ GOTO ICMPRESPONDER
         SET PROMPT=[%IP%] $p$g
 
 :NETMENU
-        CALL A:\RUNTIME\NETMENU.BAT
+        CALL NETMENU.BAT
 GOTO END
 
 :SKIPLOAD
