@@ -15,7 +15,7 @@ It's meant for diagnostics, not much more.
 
 ## TLDR; Gimme the Disks!
 
-Check the releases page for the most recent disk images.
+Check the [releases page](https://github.com/gpdm/TPC-DOS-TCPDiag/releases) for the most recent disk images.
 The following disk formats are provided:
 
 * 1.44M
