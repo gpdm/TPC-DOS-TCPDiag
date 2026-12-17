@@ -12,7 +12,7 @@ SET TTCP_PKTINT=61
 
 REM runtime definable override via A:\RUNTIME\SETNIC.BAT
 SET NETIRQ=5
-SET NETIOADDR=0x300  
+SET NETIOADDR=0x300
 
 REM Call SETNIC.BAT to redefine NIC hw parameters
 :SETNIC
@@ -69,7 +69,7 @@ GOTO LOADNIC
 
         ECHO Loading DHCP client ...
         A:\NET\DHCP -retries 2 -timeout 20
-        IF ERRORLEVEL 2 GOTO DHCPFAIL
+        IF ERRORLEVEL 1 GOTO DHCPFAIL
 
         REM If DHCP succeeded, push IP & Netmask to environment
         CALL A:\RUNTIME\IPADDR.BAT
@@ -79,7 +79,7 @@ GOTO ICMPRESPONDER
 
 :DHCPFAIL
         ECHO DHCP Error: No IP address could be leased!
-        ECHO Will proceed to manual IP configuration now.
+        ECHO Will proceed with APIPA IP configuration now.
         ECHO.
 
 :APIPA
@@ -87,7 +87,11 @@ GOTO ICMPRESPONDER
         ECHO from 169.254.0.0/16 range instead of DHCP.
         ECHO No collision checking will be done when trying to assign IP.
         ECHO.
-        RANDOM 0,255 | NSET IP=169.254.$1
+        REM As per RFC 3927, first and last /24 from the 169.254.0.0/16 range should not be assigned
+        REM As per my own long-lasting network engineering experience, avoid also the .0 and .255
+        REM addresses within the aggregate prefix, just because they are commonly problematic,
+        REM especially with old software implementations.
+        RANDOM 1,254 | NSET IP=169.254.$1
         RANDOM 1,254 | NSET IP=%IP%.$1
         SET NETMASK=255.255.0.0
 
@@ -116,7 +120,7 @@ GOTO ICMPRESPONDER
         ECHO Warning: Not enough conventional memory to load
         ECHO Packet Driver multiplexer and ICMP responder.
         ECHO.
-        ECHO Continuing without it. System won't responde to pings,
+        ECHO Continuing without it. System won't respond to pings,
         ECHO but egress connectivity will work fine.
 
         CHOICE /C:. /T:.,2 /N ""
