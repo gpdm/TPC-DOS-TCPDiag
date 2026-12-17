@@ -6,7 +6,7 @@ REM Initialize RAM disk based on configuration
 REM CONFIG=1 RAM disk disabled 
 REM CONFIG=2 XMS RAM disk
 REM CONFIG=3 Conventional Memory RAM disk
-IF "%CONFIG%"=="1" GOTO END
+IF "%CONFIG%"=="1" GOTO COMMON
 IF "%CONFIG%"=="2" TDSK 8
 IF "%CONFIG%"=="3" TDSK 8 /C
 

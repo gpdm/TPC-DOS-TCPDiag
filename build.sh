@@ -579,12 +579,12 @@ EOF
         print "ECHO."
         print "ECHO 0) Cancel"
         print "CHOICE /C:" substr(keys,1,n) "0 /N \"Select adapter: \""
-        print "IF ERRORLEVEL " (n+1) " GOTO END"
+        print "IF ERRORLEVEL " (n+1) " GOTO CANCEL"
 
         for (i = n; i >= 1; i--)
           print "IF ERRORLEVEL " i " GOTO NIC" i
 
-        print "GOTO END"
+        print "GOTO CANCEL"
 
         for (i = 1; i <= n; i++) {
           printf ":NIC%d\nSET NICDIR=%s\nSET NICDISK=%s\nGOTO SWITCH\n",
@@ -617,10 +617,15 @@ COMMAND /K CD \NIC\%NICDIR%
 :DONE
 A:
 CD \
-
-:END
 SET NICDIR=
 SET NICDISK=
+FIND "@ECHO OFF" A:\RUNTIME\LOADNIC.BAT >NUL
+GOTO END
+
+:CANCEL
+FIND "CANCEL" <NUL >NUL
+
+:END
 EOF
   } | awk '{printf "%s\r\n", $0}' > "$2"
 }

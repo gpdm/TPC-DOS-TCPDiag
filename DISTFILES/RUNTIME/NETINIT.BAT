@@ -22,7 +22,7 @@ REM Call SETNIC.BAT to redefine NIC hw parameters
 REM Select and load NIC driver
 :LOADNIC
         CALL A:\RUNTIME\LOADNIC.BAT
-
+        IF ERRORLEVEL 1 GOTO SKIPLOAD
 
 REM Switch to next disk, if needed
 :SWD_NET
@@ -128,5 +128,10 @@ GOTO ICMPRESPONDER
 :NETMENU
         CALL A:\RUNTIME\NETMENU.BAT
 GOTO END
+
+:SKIPLOAD
+ECHO Neither NIC drivers nor TCP/IP stack were loaded.
+ECHO Just type 'NETINIT' to come back.
+ECHO Good bye.
 
 :END
