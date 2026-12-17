@@ -45,4 +45,5 @@ GOTO MENU
 
 :END
 ECHO Just type 'NETMENU' to come back.
+ECHO Type 'HELP' for assistance.
 ECHO Good bye.

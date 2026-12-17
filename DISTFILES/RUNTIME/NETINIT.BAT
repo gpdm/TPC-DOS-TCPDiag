@@ -132,6 +132,7 @@ GOTO END
 :SKIPLOAD
 ECHO Neither NIC drivers nor TCP/IP stack were loaded.
 ECHO Just type 'NETINIT' to come back.
+ECHO Type 'HELP' for assistance.
 ECHO Good bye.
 
 :END

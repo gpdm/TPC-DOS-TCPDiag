@@ -610,8 +610,27 @@ CALL AUTOLOAD.BAT
 GOTO DONE
 
 :DRVSHELL
-ECHO Load the selected NIC driver manually.
-ECHO Type EXIT to resume.
+CLS
+ECHO Load the NIC driver yourself from the shell.
+ECHO.
+ECHO Run existing AUTOLOAD.BAT, if it exists, e.g.:
+ECHO.
+ECHO   \NIC\NE2000\AUTOLOAD.BAT
+ECHO.
+ECHO Or load the driver manually, e.g.:
+ECHO.
+ECHO   \NIC\NE2000\NE2000 %PACKETINT% %NETIRQ% %NETIOADDR%
+ECHO.
+ECHO You may also use the preset environment variables:
+ECHO.
+ECHO   PACKETINT   - Packet driver interrupt
+ECHO   NETIRQ      - NIC IRQ
+ECHO   NETIOADDR   - NIC I/O base address
+ECHO.
+ECHO   \NIC\NE2000\NE2000 %%PACKETINT%% %%NETIRQ%% %%NETIOADDR%%
+ECHO.
+ECHO Then type 'exit' to resume.
+ECHO.
 COMMAND /K CD \NIC\%NICDIR%
 
 :DONE
