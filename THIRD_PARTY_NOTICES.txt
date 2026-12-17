@@ -1,0 +1,330 @@
+TPC-DOS-TCPDiag
+THIRD PARTY NOTICES
+
+This distribution combines original TPC-DOS-TCPDiag build and runtime
+scripts with third party DOS software. The third party components remain
+subject to their respective copyright notices, licenses and distribution
+conditions. The license of this project does not override those terms.
+
+The build downloads versioned upstream archives listed in sources.conf.
+Image manifests identify the actual files delivered, their checksums and
+the upstream archives used. The NIC driver collection also includes
+locally retained legacy files.
+
+Not every component is present on every floppy. References below are
+for the distribution as a whole.
+
+1. OPERATING SYSTEM AND COMMAND INTERPRETERS
+
+FreeDOS Kernel
+  Files: KERNEL.SYS
+  Package: FreeDOS kernel 2043 (8086)
+  Originally developed by Pasquale J. Villani (DOS-C);
+  Copyright (C) 1995, 1996 Pasquale J. Villani and subsequent contributors.
+  License: GNU General Public License, version 2 or later.
+  Project and source: https://github.com/FDOS/kernel
+  Archive: fdkernel-2043-86f16.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/dos/kernel/2043/ke2043_86f16.zip
+
+FreeDOS boot sector
+  Files: Boot code on the first floppy of each disk set
+  Package: FreeDOS 1.3 boot sector donor
+  The FreeDOS 1.3 Floppy Edition 720 KiB x86 boot image supplies the
+  boot code, adapted to each disk geometry by the builder.
+  License: GNU General Public License, version 2 (kernel boot code).
+  Project and source: https://github.com/FDOS/kernel
+  The full donor distribution is not included.
+  Archive: fd13-floppyedition.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.3/official/FD13-FloppyEdition.zip
+
+FreeCOM
+  Files: COMMAND.COM (720, 1200 and 1440 KiB disk sets)
+  Package: FreeCOM 0.85a (8086)
+  Copyright: FreeCOM authors and contributors.
+  License: GNU General Public License, version 2.
+  Project and source: https://github.com/FDOS/freecom
+  The package contains a source archive.
+  Archive: freecom-0.85a-command.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/dos/command/0.85a/command.zip
+
+SvarCOM
+  Files: COMMAND.COM (360 KiB disk set)
+  Package: SvarCOM 2025.1 (8086)
+  Author: Mateusz Viste.
+  License: MIT License.
+  Project: https://svardos.org/svarcom/
+  Archive: svarcom.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/util/svarcom.zip
+
+2. MEMORY MANAGEMENT AND RAM DISK
+
+FDXMS286
+  Files: DOS/FDXMS286.SYS
+  Package: FDXMS286 0.03.Temperaments (2005-05-28)
+  Authors: Till Gerken and Martin Strimberg.
+  License: GNU General Public License, version 2.
+  License document: DOC/FDXMS286/LICENSE.TXT in the archive.
+  Archive: fdxms286.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/fdxms286.zip
+
+SRDISK
+  Files: DOS/SRDUMMY.SYS
+  Package: SRDISK 2.09d (SRDUMMY only)
+  Copyright (C) 1991-1996, 2005 Marko Kohtala.
+  License: GNU General Public License, version 2.
+  Project: https://sourceforge.net/projects/srdisk/
+  Original license: SOURCE/SRDISK/COPYING in the archive.
+  Only the SRDUMMY drive-letter reservation driver is included.
+  Archive: srdisk-2.09d.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/drivers/srdisk.zip
+
+TurboDisk (TDSK)
+  Files: DOS/TDSK.EXE
+  Package: TurboDisk TDSK 2.42 beta (2001)
+  Copyright (C) 1992-2000 Ciriaco Garcia de Celis;
+  additional contributions copyrighted by Charlie Henze (1993),
+  Axel C. Frinke (1998) and Matthias Paul (1999, 2000).
+  License: freeware, subject to the original TDSK.DOC terms.
+  Use by individuals and corporations is permitted without charge.
+  Individuals may redistribute without charging. The original terms
+  also specify a price ceiling for shareware distribution companies
+  and prohibit charging for the concept or use of the software.
+  See TDSK.DOC (LICENSE) and README.TXT (beta release warning) for
+  the complete original conditions and warranty disclaimer.
+  Archive: tdsk242b.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/dos/ramdisk/tdsk242b.zip
+
+3. RUNTIME UTILITIES
+
+FreeDOS CHOICE
+  Files: RUNTIME/CHOICE.EXE
+  Package: FreeDOS CHOICE 4.4a
+  Author: Jim Hall; maintained by Tom Ehlert.
+  License: GNU General Public License, version 2.
+  See the upstream package for the applicable localization library
+  notices and licenses, including Cats/Kitten as applicable.
+  Archive: choice.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/choice.zip
+
+FreeDOS FIND
+  Files: RUNTIME/FIND.COM
+  Package: FreeDOS FIND 3.0b LFN
+  Author: Jim Hall, with contributions including Eric Auer.
+  License: GNU General Public License, version 2.
+  See DOC/FIND/COPYING and DOC/FIND/README in the archive.
+  The package includes Tom Ehlert's Kitten localization library.
+  Archive: find.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/find.zip
+
+Horst's Batch Tools (PBATS)
+  Files: RUNTIME/NSET.COM, RUNTIME/QECHO.COM, RUNTIME/RANDOM.COM
+  Package: Horst Batch Tools PBATS 3.2
+  Copyright (C) 1994-2002 Horst Schaeffer (PBATS collection).
+  NSET 2.1 (1997), QECHO 1.3 (2000), RANDOM 1.1 (1997).
+  License: freeware with copyright retained by the author.
+  The collection permits private, corporate and governmental use
+  without restriction. See !README.TXT and the individual TXT files
+  for the original copyright and warranty terms.
+  Project: https://www.horstmuc.de/
+  Redistribution of selected standalone executables rather than the
+  original archive should be checked against the author's terms.
+  Archive: pbats32.zip
+  Download: https://www.horstmuc.de/int/pbats32.zip
+
+CHKMEM
+  Files: RUNTIME/CHKMEM.COM
+  Package: EtherTeam diagnostics CHKMEM
+  Origin: AMD PCnet / ICL EtherTeam diagnostics and configuration
+  software, version 3.10.
+  License and separate redistribution terms: not established.
+  Documentation: ETDIAG.TXT, PCNET.TXT and ETDIAG.BAT in the archive.
+  The original utility is included without claiming a new license.
+  Archive: etherte2.zip
+  Download: https://files.mpoli.fi/hardware/NET/OTHER/ETHERTE2.ZIP
+
+4. NETWORK UTILITIES
+
+mTCP
+  Files: NET/DHCP.EXE, NET/PING.EXE, NET/PKTTOOL.EXE,
+         NET/SPDTEST.EXE
+  Package: mTCP 2025-01-10 (FreeDOS UPX package)
+  Author and copyright holder: Michael B. Brutman and contributors.
+  License: GNU General Public License, version 3.
+  Project: https://www.brutman.com/mTCP/mTCP.html
+  Source repository: https://github.com/mbbrutman/mTCP
+  The FreeDOS package supplies UPX-compressed binaries. The original
+  mTCP source release matching the package version should accompany
+  binary distribution in accordance with the license.
+  Archive: mtcp.zip
+  Download: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/net/mtcp/20250604.0/mtcp.zip
+
+Packet Driver Multiplexer (PKTMUX)
+  Files: NET/PKTMUX.EXE, NET/PKTDRV.EXE
+  Package: PKTMUX 1.2I
+  Copyright (C) 1991-1993 G. W. Robinson / SERC.
+  Earlier PKTMUX releases are documented as freeware. The exact
+  redistribution terms of version 1.2I have not been established.
+  Original copyright and distribution conditions apply.
+  Historical reference: https://archive.org/details/PKTMUX12_ZIP
+  Archive: pktmx12i.zip
+  Download: https://dos.retropc.se/network/tcpip/general/pktmx12i.zip
+
+Trumpet TCP for DOS
+  Files: NET/TCPDRV.EXE
+  Package: Trumpet TCP 2.01
+  Copyright (C) 1992 P. R. Tattam. All rights reserved.
+  Portions copyright (C) 1983, 1990 Borland.
+  This is the historical TCPDRV 2.01 release, not NTCPDRV or a
+  later commercial TCP/IP driver product. The historical release
+  was made available for free use; permission to redistribute the
+  standalone executable has not been established.
+  Original distribution (archived):
+  https://web.archive.org/web/20040604013649/ftp://ftp.trumpet.com.au/tcp-abi/tcp201.zip
+  Vendor: https://www.trumpet.com.au/
+  Archive: tcp201.zip
+  Download: https://dos.retropc.se/network/tcpip/general/tcp201.zip
+
+5. NETWORK ADAPTER DRIVERS AND CONFIGURATION UTILITIES
+
+The NIC collection contains packet drivers, ODI drivers, and hardware
+configuration utilities from multiple historical publishers. These are
+retained for compatibility with vintage hardware.
+
+The following attributions identify the files and known origins.
+A copyright notice in a binary is not itself a grant of permission
+to redistribute it. Where an exact license is not identified below,
+the redistribution conditions remain to be confirmed from the original
+driver package or the copyright holder.
+
+  NIC/3C503
+    3C503.COM, 3C503.EXE
+    Packet driver portions copyright 1989 Robert C. Clements (K1BC);
+    packet driver skeleton copyright 1988-1993 Crynwr Software.
+    Configuration utility: original publisher's terms apply.
+
+  NIC/3C509
+    3C5X9PD.COM, 3C5X9CFG.EXE
+    Copyright 3Com Corporation; configuration utility also carries
+    Magma Systems copyright notices.
+
+  NIC/3C90X
+    3C90XPD.COM
+    Copyright (C) 1999 3Com Corporation.
+
+  NIC/8B-3C509
+    3C509.COM, 3CCFG.EXE
+    Adapted driver from Nestor's work, as maintained in the
+    3C509B-nestor repository. Driver includes Crynwr code.
+    3CCFG.EXE is adapted from the original 3Com EtherDisk utility
+    and retains 3Com and Magma Systems copyright notices.
+    Source and documentation: https://github.com/hackerb9/3C509B-nestor
+    The driver and configuration utility must be considered separately;
+    source availability does not establish a license for 3CCFG.EXE.
+
+  NIC/EN165X
+    NWPD.COM, 1STEP.EXE
+    Original adapter driver and configuration utility.
+
+  NIC/EZ2KPLUS
+    EZ2000.COM, EZ2000.EXE
+    Original adapter driver and configuration utility.
+
+  NIC/ISA8_ETH
+    NE2000.COM
+    Based on the Crynwr NE2000 packet driver, modified for 8-bit
+    ISA operation by Dan (profdc9). Copyright 1988-1993 Crynwr
+    Software for the packet driver skeleton.
+    The upstream ISA8 Ethernet project identifies the NE2000 driver
+    code as GNU General Public License, version 2.
+    Source: https://github.com/skiselev/isa8_eth
+    https://www.vcfed.org/forum/forum/genres/pcs-and-clones/41507-ne2000-packet-drivers-for-8-bit-slots
+    Verify corresponding source against the bundled binary.
+
+  NIC/KNE2021
+    KTC2000P.COM, LC.EXE
+    Original adapter driver and configuration utility; Kingston
+    EtherRx KNE2021 family. Original publisher's terms apply.
+
+  NIC/NE2
+    NE2.COM, ALTDRV/NE2.COM
+    NE2 versions 0.5 and 11.5 as documented in README.1ST.
+    Portions copyright 1990 Eric Henderson (BYU); packet driver
+    skeleton copyright Crynwr Software.
+
+  NIC/NE2000, NIC/NE2100
+    NE2000.COM, NE2100.COM
+    Packet driver skeleton copyright 1988-1993 Crynwr Software.
+
+  NIC/NI5010
+    NI5010.COM
+    Portions copyright 1988 Bill Doster; packet driver skeleton
+    copyright 1988-1993 Crynwr Software.
+
+  NIC/PCNET
+    PCNTPK.COM
+    AMD PCnet packet driver; packet driver skeleton copyright
+    1988-1992 Crynwr Software.
+
+  NIC/RTL8009, NIC/RTL8019
+    RSET8009.EXE, RSET8019.EXE
+    Realtek adapter configuration utilities.
+
+  NIC/RTL8029, NIC/RTL8139
+    PCIPKT.COM, RTSPKT.COM
+    Copyright (C) 1995 and 2000, respectively,
+    Realtek Semiconductor Inc.
+
+  NIC/SMC8013
+    PKT8000.COM
+    Portions copyright 1993-1996 Standard Microsystems Corporation;
+    packet driver skeleton copyright 1988-1996 Crynwr Software.
+    Reference: https://ardent-tool.com/NIC/SMC_8013.html
+
+  NIC/XPT
+    TRODI.COM, LSL.COM
+    TRODI: copyright (C) 1992, 1993 Xircom.
+    LSL: copyright (C) 1990-1993 Novell, Inc.
+    The ODI components retain their original copyright and
+    distribution conditions.
+
+  NIC/COMMON/ODITRPKT
+    ODITRPKT.COM
+    Copyright (C) 1991-1992 Daniel Lanciani. All rights reserved.
+    ODI to packet driver interface; original terms apply.
+
+  NIC/COMMON/BPP
+    BPP.COM
+    Bidirectional Parallel Port utility by Krister Nordvall.
+    Reference: https://ps1stuff.wordpress.com/download/downloads-for-type-2011/
+    Redistribution terms have not been established.
+
+The legacy collection was assembled using, among other sources:
+  http://www.crynwr.com/drivers/
+  http://www.georgpotthast.de/sioux/packet.htm
+  https://web.archive.org/web/20240204203534/http://packetdriversdos.net/
+
+Some binary utilities incorporate code or runtime components carrying
+additional notices, including PKWARE, Magma Systems, Microsoft and
+Borland. Those embedded notices and applicable original licenses remain
+in effect.
+
+6. LICENSE TEXTS AND CORRESPONDING SOURCE
+
+The GNU GPL and MIT licensed parts of this distribution are separate
+software components, not relicensed by TPC-DOS-TCPDiag.
+
+GNU General Public License version 2:
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+GNU General Public License version 3:
+  https://www.gnu.org/licenses/gpl-3.0.html
+MIT License:
+  https://opensource.org/license/mit/
+
+Package versions, sources and checksums are recorded in sources.conf
+and the build manifests. The original archive documentation and source
+code, including any applicable modifications and build instructions,
+remain the authoritative references.
+
+All trademarks and product names belong to their respective owners.
+TPC-DOS-TCPDiag is an independent project and does not imply endorsement
+by the original authors or publishers.

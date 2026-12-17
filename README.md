@@ -15,63 +15,51 @@ It's meant for diagnostics, not much more.
 
 ## TLDR; Gimme the Disks!
 
-Prebuilt Disk Images for various formats are available.
+Check the releases page for the most recent disk images.
+The following disk formats are provided:
 
-* [1.44M](DISKIMG/144M)
-* [1.2M](DISKIMG/12M)
-* [720K](DISKIMG/720K)
-* [360K](DISKIMG/360K)
+* 1.44M
+* 1.2M
+* 720K
+* 360K
 
 No disk images are available for 320K, 180K or 160K formats.
 
 The disks include:
 
-* DOS Packet Drivers for NE2000/2100, 3C503, 3C509, 3C905, Kingston KNE2021LC, AMD PCNet, RTL8019, RTL8029, RTL8139, InterLAN NI5010, [ISA8_ETH Reproduction (NE2000-clone)](https://github.com/skiselev/isa8_eth)
+* FreeDOS
+* DOS Packet Drivers for NE2000/2100, 3C503, 3C509, 3C905, Kingston KNE2021LC, AMD PCNet, RTL8019, RTL8029, RTL8139, InterLAN NI5010, [ISA8_ETH Reproduction (NE2000-clone)](https://github.com/skiselev/isa8_eth), Xircom XPT, and others
 * Basic mTCP diag tools
 * Trumpet TCP For DOS (just `TCPDRV`)
-* PKTMUX, Packer Driver Multiplexer
+* PKTMUX, Packet Driver Multiplexer
 * some utilities for the included batch files
 * runtime configuration (read more below)
+
+Depending on the floppy format, the drivers are split across multiple disks.
+Boot from disk 1 and select your NIC. You'll be told which disk to insert.
 
 
 ## How to Build yourself
 
-You need a physical or virtual machine running DOS.
-I created this on `IBM PC DOS 6.1`, and that's what's its intended for and tested with.
-It will work on `MS-DOS 6.x`.
+Originally I created this on IBM PC DOS 6.1.
+The build has since been ported to a Unix shell script, and the disks now
+boot FreeDOS, with the IBM PC and XT still in mind.
 
-It will not properly work on earlier IBM/MS DOS, and definitely not with other
-non IBM/MS DOS, without altering many things.
+You can build the images on Linux or macOS.
+Make sure you have Bash, mtools, curl, unzip and shasum installed.
 
-Most notably, the CONFIG.SYS boot menu is using IBM/MS DOS 6 specifics.
+Clone this repository and run:
 
-
-Start by cloning this repository, and place it onto a DOS machine where you have `PC DOS 6.1` installed.
-Make sure the directory is placed at `C:\BUILD`. 
-
-
-Some utilities are bundled in this repo.
-But to fetch full upstream releases, read the
-associated Read-me's in for details:
-
-* [MTCP](MTCP/README.md)
-* [TTCP](TTCP/README.md)
-* [NTTCP](NTTCP/README.md)
-* [PKTMUX](PKTMUX/README.md)
-
-If the bundled drivers are not good enough,
-download DOS packet drivers, as noted in:
-
-* [NICS](NICS/README.md)
-
-Once you have all files prepared run `MKBOOT.BAT` as follows:
-
-```
-CD C:\BUILD
-MKBOOT.BAT
+```sh
+./build.sh
 ```
 
-The rest should be self-explanatory.
+The script downloads the required upstream archives, as defined in
+[sources.conf](sources.conf), and verifies their checksums.
+The NIC drivers are included in `DISTFILES/NIC`.
+
+All four disk formats are built in one go. You'll find the images
+and their manifests in `BUILD/images`.
 
 
 ## Runtime Configuration
@@ -79,20 +67,23 @@ The rest should be self-explanatory.
 I created this disk set with some minimalistic "usability" in mind.
 It can run fully interactive, but also has some preconfiguration possibilities available.
 
+Network initialization is started at boot. You can cancel it and return to
+the DOS prompt. Type `NETINIT` to start it again, or `HELP`.
+
 
 ### Preset for NIC Hardware Configuration
 
-`AUTOEXEC.BAT` works with variables, so things are easier to adapt.
+`NETINIT.BAT` works with variables, so things are easier to adapt.
 
-The settings for the network card and packet interface are hardcoded as follows in [AUTOEXEC.BAT](CFG/AUTOEXEC.BAT):
+The default settings for the network card are hardcoded as follows in [NETINIT.BAT](DISTFILES/RUNTIME/NETINIT.BAT):
 
 ```
 SET NETIRQ=5
 SET NETIOADDR=0x300
 ```
 
-But to faciliate a more dynamic approach for runtime configuring these parameters,
-you can set overrides in [SETNIC.BAT](CFG/SETNIC.BAT), i.e. like so:
+But to facilitate a more dynamic approach for runtime configuring these parameters,
+you can set overrides in [SETNIC.BAT](DISTFILES/RUNTIME/SETNIC.BAT), i.e. like so:
 
 ```
 @ECHO OFF
@@ -100,48 +91,42 @@ SET NETIRQ=10
 SET NETIOADDR=0x300
 ```
 
-`SETNIC.BAT` is not mandatory to exist.
-But if it does, `AUTOEXEC.BAT` will load it, and use the parameteres as defined in there.
+`NETINIT.BAT` will load `SETNIC.BAT` and use the parameters as defined in there.
 
 
-### Auto-loading of NIC Packet Drivers
+### Loading of NIC Packet Drivers
 
 There's no such thing as hardware auto-detection, so it all depends on loading the drivers yourself.
 
-`AUTOEXEC.BAT` can call up [AUTOLOAD.BAT](CFG/AUTOLOAD.BAT) if it exists, and load the defined
-driver automatically.
+`LOADNIC.BAT` lets you select a NIC. If there's an `AUTOLOAD.BAT` in the
+selected NIC directory, you can run it, or drop to the shell to load the
+driver yourself.
 
-A typical command line, which will use the environment variables defined as shown above, may look like this:
+A typical command line, using the environment variables defined above, may look like this:
 
 ```
-@\NIC\NE2000\NE2000 %PACKETINT% %NETIRQ% %NETIOADDR%
+\NIC\NE2000\NE2000 %PACKETINT% %NETIRQ% %NETIOADDR%
 ```
 
-Please also note the further remarks in the [NIC Readme](NICS/README.md).
+Type `exit` to resume network initialization after loading the driver manually.
+
+Once the network is up, `NETMENU` brings up the diagnostics menu.
 
 
 ## To Do
 
 Some things missing for now, that I might include eventually:
 
-* XMS RamDisk for speeding things up
-  * maybe only for the scripts on <=512 K systems
-  * everything for systems with "enough" RAM
-* Ask for SETNIC parameters (user-interactive)
-* include `NC` (netcat)
-* NIC drivers autoprobing
+* PPP dialling support (LSPPP and EPPPD)
+* maybe include `NC` (netcat)
 * Add IPX/SPX support (minimalistic)
-* Refine build process: Use shell scripts (*sh) to do the build from *nix-like systems.
 
+## Known Issues
 
-## Know Issues
+* APIPA intentionally excludes .0 and .255 host IPs, to avoid issues with some old TCP/IP implementations.
+* APIPA doesn't do collision checking. IP collision could occur. With over 64k assignable IPs, not very likely, but it could happen. Watch out for ARP collisions.
 
-* APIPA implementation excludes all .0 and .255 host IPs, even so technically only the first and the last should be excluded only. That lies in the simplified implementation in AUTOEXEC.BAT.
-* APIPA doesn't do collision checking. IP collision could occur. With 65k assignable IPs, not very likely, but it could happen. Watch out for ARP collisions.
-* `Out of Environment Space` when running `mkboot`: Make sure you have `SHELL=C:\COMMAND.COM C:\ /P /E:4096` set in `CONFIG.SYS`: Most states are passed via env-vars, and I was not very memory conserving.
-
-
-## FAQ
+## FAQ
 
 ### Why is driver for <random> NIC not included?
 
@@ -160,3 +145,11 @@ it started this mainly as a diagnostic and setup aid, especially for dealing wit
 As such, it just provides enough to get going, make a connection and some simple tests.
 
 But if a tool is small and adds good value, I'm happy to add it.
+
+## Sources and licensing
+
+The original TPC-DOS-TCPDiag scripts, configuration files and documentation are licensed under the [MIT License](LICENSE).
+
+All third party components retain their respective licenses. The upstream packages, versions, checksums and source URLs are listed in [sources.conf](sources.conf).
+
+See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) for further details.

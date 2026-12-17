@@ -1,0 +1,40 @@
+name: Build TPC-DOS-TCPDiag
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'DISTFILES/**'
+      - 'sources.conf'
+      - 'files.conf'
+      - 'dependencies.conf'
+      - 'build.sh'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mtools curl unzip libdigest-sha-perl
+
+      - name: Build disk images
+        run: bash ./build.sh --no-refresh
+
+      - name: Upload disk images and manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: TPC-DOS-TCPDiag
+          path: BUILD/images/
