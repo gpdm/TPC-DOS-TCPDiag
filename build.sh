@@ -108,7 +108,7 @@ load_sources () {
     esac
 
     IFS='|' read -r id name url digest ver lic extra <<< "$line"
-    [[ "$id" =~ ^[a-z][a-z0-9_]*$ ]] || die "invalid component ID: $id"
+    [[ "$id" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "invalid component ID: $id"
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.zip$ ]] || die "invalid archive name: $name"
     [[ "$url" == https://* ]] || die "HTTPS URL required for $id"
     [[ "$digest" =~ ^[0-9a-f]{64}$ || "$digest" =~ ^sha1:[0-9a-f]{40}$ ]] || die "invalid checksum for $id"

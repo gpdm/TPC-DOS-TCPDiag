@@ -8,9 +8,9 @@ You'll find some collections on
 * [georgpotthast.de](http://www.georgpotthast.de/sioux/packet.htm)
 * [packetdriversdos.net (via archive.org)](https://web.archive.org/web/20240204203534/http://packetdriversdos.net/)
 * [crynwr.com](http://crynwr.com/drivers/)
-* [https://github.com/skiselev/isa8_eth/blob/main/software/driver](ISA 8-bit Ethernet Controller NE2000 Clone)
-* [https://github.com/hackerb9/3C509B-nestor](3C509-nestor)
-
+* [ISA 8-bit Ethernet Controller NE2000 Clone](https://github.com/skiselev/isa8_eth/blob/main/software/driver)
+* [3C509B-nestor - 8088-compatible Driver for 3C509(B) NICs](https://github.com/hackerb9/3C509B-nestor)
+* [3CCFGCLI - 8088-compatible config tool for 3C509(B) NICs](https://github.com/gpdm/TPC-3CCFGCLI)
 
 Unless stated otherwise, all packet drivers have been sourced from the locations above.
 
