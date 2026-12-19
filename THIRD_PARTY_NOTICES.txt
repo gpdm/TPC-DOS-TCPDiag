@@ -133,14 +133,13 @@ Horst's Batch Tools (PBATS)
 
 CHKMEM
   Files: RUNTIME/CHKMEM.COM
-  Package: EtherTeam diagnostics CHKMEM
-  Origin: AMD PCnet / ICL EtherTeam diagnostics and configuration
-  software, version 3.10.
-  License and separate redistribution terms: not established.
-  Documentation: ETDIAG.TXT, PCNET.TXT and ETDIAG.BAT in the archive.
-  The original utility is included without claiming a new license.
-  Archive: etherte2.zip
-  Download: https://files.mpoli.fi/hardware/NET/OTHER/ETHERTE2.ZIP
+  Package: TPC-3CCFGCLI v0.8.4
+  Author: Gianpaolo Del Matto (The Phintage Collector).
+  License: GNU General Public License, version 3 or later.
+  Project and source: https://github.com/gpdm/TPC-3CCFGCLI
+  Archive: TPC-3CCFGCLI-0.8.4.zip
+  Archive member: TPC-3CCFGCLI-0.8.4/DOSUTILS/CHKMEM/CHKMEM.COM
+  Download: https://github.com/gpdm/TPC-3CCFGCLI/archive/refs/tags/v0.8.4.zip
 
 4. NETWORK UTILITIES
 
@@ -228,6 +227,17 @@ driver package or the copyright holder.
   NIC/EZ2KPLUS
     EZ2000.COM, EZ2000.EXE
     Original adapter driver and configuration utility.
+
+  NIC/IBMT164
+    TOKEN.COM, LSL.COM
+    IBM Turbo 16/4 Token Ring ISA Adapter, DOS ODI driver.
+    TOKEN.COM: IBM Token Ring MLID version 1.57 (31 July 1996).
+    Copyright (C) 1991 to 1993 Novell, Inc.
+    Copyright (C) 1994 to 1996 IBM Corp. All rights reserved.
+    Source: IBM driver diskette 2 (TURBO164), NOVELL/DOS/TOKEN.COM.
+    LSL: Novell Link Support Layer; original terms apply.
+    The driver requires LSL version 2.11 or later.
+    Separate redistribution terms have not been established.
 
   NIC/ISA8_ETH
     NE2000.COM
