@@ -32,3 +32,5 @@ Besides the more general collections above, some additional packet drivers
 were sourced from:
 
 * [SMC8013 from ardent-tool.com](https://ardent-tool.com/NIC/SMC_8013.html)
+ * this driver also supports the older WD8003, but is a later implementation based on the CRYNWR framework
+
