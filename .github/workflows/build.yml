@@ -29,7 +29,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y mtools curl unzip libdigest-sha-perl
+          sudo apt-get install -y upx-ucl mtools curl unzip libdigest-sha-perl
+
+      - name: Install Deark
+        run: |
+          git clone --depth 1 --branch v1.7.3 \
+            https://github.com/jsummers/deark.git /tmp/deark
+          make -C /tmp/deark -j"$(nproc)"
+          sudo install -m 755 /tmp/deark/deark /usr/local/bin/deark
+          deark -version
 
       - name: Build disk images
         run: bash ./build.sh --no-refresh
