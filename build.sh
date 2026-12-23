@@ -208,7 +208,7 @@ check_digest () {
 # - $1: Cache filename
 # - $2: Source URL
 # - $3: Expected checksum
-fetch () {
+fetch () (
   local name="$1" url="$2" digest="$3"
   local dst="$CACHE_DIR/$name" tmp
 
@@ -220,13 +220,19 @@ fetch () {
     echo "cache : $name invalid or outdated; downloading again"
   fi
 
-  tmp="$(mktemp "$STAGE_DIR/dl.XXXXXX")"
+  # Download outside the synced project directory.
+  tmp="$(mktemp "${TMPDIR:-/tmp}/download.XXXXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+
   echo "fetch : $url"
   curl -fsSL --retry 2 -o "$tmp" "$url" || die "download failed: $url"
-  check_digest "$tmp" "$digest" || die "checksum mismatch: $name"
-  mv -f "$tmp" "$dst"
+
+  cp "$tmp" "$STAGE_DIR/$name"
+  check_digest "$STAGE_DIR/$name" "$digest" || die "checksum mismatch: $name"
+  mv -f "$STAGE_DIR/$name" "$dst"
+
   echo "fetch : $name (checksum OK)"
-}
+)
 
 # Function: fetch_sources
 # Fetch all configured upstream packages.
