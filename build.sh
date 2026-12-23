@@ -17,6 +17,7 @@ DEPENDENCIES_FILE="$PROJECT_DIR/dependencies.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=8192
 REFRESH=ask
+UPX_MODE=no
 SIZES=(360 720 1200 1440)
 
 PINS=()
@@ -28,65 +29,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # -----------------------
 # Functions
 # -----------------------
-
-# Function: usage
-# Display the supported command line options.
-usage () {
-  cat <<'USAGE'
-Usage: ./build.sh [--refresh | --no-refresh]
-       ./build.sh --version
-       ./build.sh --help
-
-  --refresh      Download all source archives again without asking.
-  --no-refresh   Reuse verified cached archives; download missing or invalid ones.
-  --version      Display the builder version.
-  --help         Display this help.
-
-* Without a refresh option, asks to refresh already cached ZIP archives.
-* All four floppy formats are built automatically.
-USAGE
-}
-
-# Function: parse_args
-# Parse command line options and reject incompatible flags.
-# Parameters:
-# - $@: Command line arguments
-parse_args () {
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      --refresh)
-        [ "$REFRESH" != no ] || die 'conflicting refresh options'
-        REFRESH=yes
-        ;;
-      --no-refresh)
-        [ "$REFRESH" != yes ] || die 'conflicting refresh options'
-        REFRESH=no
-        ;;
-      --version)
-        echo "TPC DOS TCPDiag builder $VERSION"
-        exit 0
-        ;;
-      -h|--help)
-        usage
-        exit 0
-        ;;
-      *)
-        die "unknown option: $1"
-        ;;
-    esac
-    shift
-  done
-}
-
-# Function: check_tools
-# Check the host utilities required for a complete image build.
-check_tools () {
-  local tool
-
-  for tool in curl unzip dd mktemp awk wc tr cp mformat mcopy mdir mmd shasum find tee; do
-    command -v "$tool" >/dev/null || die "required tool missing: $tool"
-  done
-}
 
 # Function: load_files
 # Read the distribution file table and validate its upstream component IDs.
@@ -169,6 +111,10 @@ prepare_payload () {
       copy_distfile "$file" "$out" "$format"
     else
       extract "$component" "${member:-${file##*/}}" "$out"
+    fi
+
+    if [ "$upx" = yes ] && [ "$UPX_MODE" = yes ]; then
+      compress_payload "$payload" "$dest"
     fi
 
     PAYLOAD_FILES+=("$dest")
@@ -548,7 +494,7 @@ build_images () {
 # -----------------------
 
 parse_args "$@"
-check_tools
+check_tools mmd find
 
 mkdir -p "$CACHE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"

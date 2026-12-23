@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.1"
+BUILD_LIB_COMMON__VER="0.2"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -10,6 +10,75 @@ BUILD_LIB_COMMON__VER="0.1"
 die () {
   echo "ERROR: $*" >&2
   exit 1
+}
+
+# Function: usage
+# Display the supported command line options.
+usage () {
+  cat <<'USAGE'
+Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
+       ./build.sh --version
+       ./build.sh --help
+
+  --refresh      Download all source archives again without asking.
+  --no-refresh   Reuse verified cached archives; download missing or invalid ones.
+  --disable-upx  Leave the original executables as supplied.
+  --enable-upx   Compress marked executables for all floppy formats.
+  --version      Display the builder version.
+  --help         Display this help.
+
+* Without a refresh option, asks to refresh already cached ZIP archives.
+USAGE
+}
+
+# Function: parse_args
+# Parse command line options and reject incompatible flags.
+# Parameters:
+# - $@: Command line arguments
+parse_args () {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --refresh)
+        [ "$REFRESH" != no ] || die 'conflicting refresh options'
+        REFRESH=yes
+        ;;
+      --no-refresh)
+        [ "$REFRESH" != yes ] || die 'conflicting refresh options'
+        REFRESH=no
+        ;;
+      --disable-upx)
+        UPX_MODE=no
+        ;;
+      --enable-upx)
+        UPX_MODE=yes
+        ;;
+      --version)
+        echo "$PROJECT_NAME $VERSION"
+        exit 0
+        ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        die "unknown option: $1"
+        ;;
+    esac
+    shift
+  done
+}
+
+# Function: check_tools
+# Check the host utilities required for a complete image build.
+# Parameters:
+# - $@: Additional required utilities
+check_tools () {
+  local tool
+
+  for tool in curl unzip dd mktemp awk wc tr cp mformat mcopy mdir shasum tee deark "$@"; do
+    command -v "$tool" >/dev/null || die "required tool missing: $tool"
+  done
+  UPX="$(command -v upx || command -v upx-ucl)" || die "required tool missing: upx"
 }
 
 # Function: load_sources
@@ -338,7 +407,7 @@ compress_payload () {
   shift
 
   for file in "$@"; do
-    if command -v deark >/dev/null && deark -l "$payload/$file" 2>&1 |
+    if deark -l "$payload/$file" 2>&1 |
       grep -F 'compressed with PKLITE' >/dev/null; then
 
       echo "Decompress PKLITE: $file"
