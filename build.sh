@@ -30,45 +30,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # Functions
 # -----------------------
 
-# Function: load_files
-# Read the distribution file table and validate its upstream component IDs.
-load_files () {
-  local line file component member targets upx extra target
-  local target_list
-
-  [ -f "$FILES_FILE" ] || die "missing file table: $FILES_FILE"
-
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%$'\r'}"
-    case "$line" in
-      ''|\#*) continue ;;
-    esac
-
-    IFS='|' read -r file component member targets upx extra <<< "$line"
-    [ -n "$file" ] && [ -n "$component" ] && [ -n "$targets" ] && [ -z "$extra" ] || die "invalid file row: $line"
-    [[ "$file" != /* && "$file" != */ && "/$file/" != */../* && "/$file/" != */./* ]] || die "invalid destination: $file"
-    case "$upx" in
-      yes|no) ;;
-      *) die "invalid UPX flag: $file" ;;
-    esac
-
-    IFS=, read -r -a target_list <<< "$targets"
-    for target in "${target_list[@]}"; do
-      case "$target" in
-        boot|runtime|net) ;;
-        *) die "invalid build target: $target ($file)" ;;
-      esac
-    done
-
-    if [ "$component" != dist ]; then
-      archive_name "$component" >/dev/null || die "missing source component: $component"
-    fi
-    FILE_ROWS+=("$line")
-  done < "$FILES_FILE"
-
-  [ "${#FILE_ROWS[@]}" -gt 0 ] || die "empty file table: $FILES_FILE"
-}
-
 # Function: prepare_payload
 # Assemble the selected edition from the central distribution file table.
 # Populate the file list used for image creation.
@@ -510,7 +471,7 @@ mkdir -p "$OUTPUT_DIR"
 # -----------------------
 
 load_sources
-load_files
+load_files boot runtime net
 fetch_sources
 prepare_archive_manifest
 prepare_boot_sector

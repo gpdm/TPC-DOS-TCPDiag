@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2"
+BUILD_LIB_COMMON__VER="0.2.1"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -232,6 +232,47 @@ fetch_sources () {
     IFS='|' read -r id name url digest ver lic <<< "$row"
     fetch "$name" "$url" "$digest"
   done
+}
+
+# Function: load_files
+# Read the distribution file table and validate its upstream component IDs.
+# Parameters:
+# - $@: Valid build targets
+load_files () {
+  local line file component member targets upx extra target allowed
+  local target_list
+
+  [ -f "$FILES_FILE" ] || die "missing file table: $FILES_FILE"
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ''|\#*) continue ;;
+    esac
+
+    IFS='|' read -r file component member targets upx extra <<< "$line"
+    [ -n "$file" ] && [ -n "$component" ] && [ -n "$targets" ] && [ -z "$extra" ] || die "invalid file row: $line"
+    [[ "$file" != /* && "$file" != */ && "/$file/" != */../* && "/$file/" != */./* ]] || die "invalid destination: $file"
+    case "$upx" in
+      yes|no) ;;
+      *) die "invalid UPX flag: $file" ;;
+    esac
+
+    IFS=, read -r -a target_list <<< "$targets"
+    for target in "${target_list[@]}"; do
+      for allowed in "$@"; do
+        [ "$target" != "$allowed" ] || continue 2
+      done
+      die "invalid build target: $target ($file)"
+    done
+
+    if [ "$component" != dist ]; then
+      archive_name "$component" >/dev/null || die "missing source component: $component"
+    fi
+    FILE_ROWS+=("$line")
+  done < "$FILES_FILE"
+
+  [ "${#FILE_ROWS[@]}" -gt 0 ] || die "empty file table: $FILES_FILE"
 }
 
 # Function: extract
