@@ -6,6 +6,7 @@ set -euo pipefail
 export LC_ALL=C
 
 VERSION="0.2.0"
+PROJECT_NAME="TPC-DOS-TCPDiag"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
@@ -22,18 +23,11 @@ PINS=()
 FILE_ROWS=()
 PAYLOAD_FILES=()
 
+source "$PROJECT_DIR/lib/build/common.sh"
+
 # -----------------------
 # Functions
 # -----------------------
-
-# Function: die
-# Print a fatal error and stop the build.
-# Parameters:
-# - $*: Error message
-die () {
-  echo "ERROR: $*" >&2
-  exit 1
-}
 
 # Function: usage
 # Display the supported command line options.
@@ -94,188 +88,6 @@ check_tools () {
   done
 }
 
-# Function: load_sources
-# Read and validate the external, pipe separated package source table.
-load_sources () {
-  local line id name url digest ver lic extra previous previous_id previous_name
-
-  [ -f "$SOURCES_FILE" ] || die "missing source table: $SOURCES_FILE"
-
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%$'\r'}"
-    case "$line" in
-      ''|\#*) continue ;;
-    esac
-
-    IFS='|' read -r id name url digest ver lic extra <<< "$line"
-    [[ "$id" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "invalid component ID: $id"
-    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.zip$ ]] || die "invalid archive name: $name"
-    [[ "$url" == https://* ]] || die "HTTPS URL required for $id"
-    [[ "$digest" =~ ^[0-9a-f]{64}$ || "$digest" =~ ^sha1:[0-9a-f]{40}$ ]] || die "invalid checksum for $id"
-    [ -n "$ver" ] && [ -n "$lic" ] && [ -z "$extra" ] || die "invalid source row: $id"
-
-    # Bash 3.2 on macOS does not support associative arrays.
-    for previous in ${PINS[@]+"${PINS[@]}"}; do
-      IFS='|' read -r previous_id previous_name _ <<< "$previous"
-      [ "$id" != "$previous_id" ] || die "duplicate component: $id"
-      [ "$name" != "$previous_name" ] || die "duplicate archive: $name"
-    done
-    PINS+=("$line")
-  done < "$SOURCES_FILE"
-
-  archive_name bootsector >/dev/null || die "missing source component: bootsector"
-}
-
-# Function: archive_name
-# Resolve a stable component ID to its configured cache filename.
-# Parameters:
-# - $1: Component ID
-archive_name () {
-  local row id name
-
-  for row in ${PINS[@]+"${PINS[@]}"}; do
-    IFS='|' read -r id name _ <<< "$row"
-    if [ "$id" = "$1" ]; then
-      printf '%s\n' "$name"
-      return 0
-    fi
-  done
-
-  return 1
-}
-
-# Function: choose_refresh
-# Ask once whether to refresh an existing archive cache, unless overridden.
-choose_refresh () {
-  local file answer cached=no
-
-  [ "$REFRESH" = ask ] || return 0
-
-  for file in "$CACHE_DIR"/*.zip; do
-    if [ -f "$file" ]; then
-      cached=yes
-      break
-    fi
-  done
-
-  if [ "$cached" = no ]; then
-    REFRESH=no
-    return 0
-  fi
-
-  while true; do
-    printf 'Refresh cached source archives? [y/N] '
-    if ! IFS= read -r answer; then
-      die 'no answer received; use --refresh or --no-refresh for unattended builds'
-    fi
-    case "$answer" in
-      y|Y|yes|YES|Yes) REFRESH=yes; return 0 ;;
-      ''|n|N|no|NO|No) REFRESH=no; return 0 ;;
-      *) echo 'Please answer yes or no.' ;;
-    esac
-  done
-}
-
-# Function: checksum
-# Calculate a SHA1 or SHA256 digest on Linux or macOS.
-# Parameters:
-# - $1: SHA algorithm (1 or 256)
-# - $2: File path
-checksum () {
-  local algorithm="$1" filename="$2"
-  
-  shasum -a $algorithm "$filename" | awk '{print $1}'
-}
-
-# Function: check_digest
-# Verify an archive against its configured checksum.
-# Parameters:
-# - $1: File path
-# - $2: Expected digest (SHA256 or sha1:...)
-check_digest () {
-  local algorithm=256 expected="$2"
-
-  if [[ "$expected" == sha1:* ]]; then
-    algorithm=1
-    expected="${expected#sha1:}"
-  fi
-  shasum -a $algorithm -c -s <<< "$expected  $1"
-}
-
-# Function: fetch
-# Reuse a valid archive or download, verify and cache a replacement.
-# Parameters:
-# - $1: Cache filename
-# - $2: Source URL
-# - $3: Expected checksum
-fetch () (
-  local name="$1" url="$2" digest="$3"
-  local dst="$CACHE_DIR/$name" tmp
-
-  if [ "$REFRESH" = no ] && [ -f "$dst" ]; then
-    if check_digest "$dst" "$digest"; then
-      echo "cache : $name (checksum OK)"
-      return 0
-    fi
-    echo "cache : $name invalid or outdated; downloading again"
-  fi
-
-  # Download outside the synced project directory.
-  tmp="$(mktemp "${TMPDIR:-/tmp}/download.XXXXXXXX")"
-  trap 'rm -f "$tmp"' EXIT
-
-  echo "fetch : $url"
-  curl -fsSL --retry 2 -o "$tmp" "$url" || die "download failed: $url"
-
-  cp "$tmp" "$STAGE_DIR/$name"
-  check_digest "$STAGE_DIR/$name" "$digest" || die "checksum mismatch: $name"
-  mv -f "$STAGE_DIR/$name" "$dst"
-
-  echo "fetch : $name (checksum OK)"
-)
-
-# Function: fetch_sources
-# Fetch all configured upstream packages.
-fetch_sources () {
-  local row id name url digest ver lic
-
-  choose_refresh
-
-  for row in "${PINS[@]}"; do
-    IFS='|' read -r id name url digest ver lic <<< "$row"
-    fetch "$name" "$url" "$digest"
-  done
-}
-
-# Function: extract
-# Extract a ZIP member by exact archive path or case insensitive basename,
-# preferring a unique BIN entry when multiple basenames match.
-# Parameters:
-# - $1: Component ID
-# - $2: Filename or exact archive path
-# - $3: Destination path
-extract () {
-  local component="$1" name="$2" out="$3"
-  local archive zip list
-
-  archive="$(archive_name "$component")" || die "unknown component: $component"
-  zip="$CACHE_DIR/$archive"
-
-  list="$name"
-  if [[ "$name" != */* ]]; then
-    list="$(unzip -Z1 "$zip" | awk -F/ -v n="$name" 'toupper($NF)==toupper(n) {print}')"
-    if [[ "$list" == *$'\n'* ]]; then
-      list="$(printf '%s\n' "$list" | awk 'toupper($0) ~ /(^|\/)BIN\//')"
-      [ -n "$list" ] || die "ambiguous $name in $archive"
-    fi
-    [ -n "$list" ] || die "$name missing in $archive"
-    [[ "$list" != *$'\n'* ]] || die "ambiguous $name in $archive"
-  fi
-
-  unzip -p "$zip" "$list" > "$out" || die "cannot extract $list"
-  [ -s "$out" ] || die "empty file: $list"
-}
-
 # Function: load_files
 # Read the distribution file table and validate its upstream component IDs.
 load_files () {
@@ -313,23 +125,6 @@ load_files () {
   done < "$FILES_FILE"
 
   [ "${#FILE_ROWS[@]}" -gt 0 ] || die "empty file table: $FILES_FILE"
-}
-
-# Function: copy_distfile
-# Copy a local distribution file, preferring the build specific variant.
-# Parameters:
-# - $1: Relative source path in DISTFILES
-# - $2: Destination path
-# - $3: Floppy format in KiB
-copy_distfile () {
-  local file="$1" out="$2" format="$3"
-  local source="$DISTFILES_DIR/$file"
-  local variant="$DISTFILES_DIR/${file%.*}.${format}.${file##*.}"
-
-  if [ -f "$variant" ]; then
-    source="$variant"
-  fi
-  cp "$source" "$out"
 }
 
 # Function: prepare_payload
@@ -380,94 +175,6 @@ prepare_payload () {
   done
 
   [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
-}
-
-# Function: bytes
-# Determine the exact length of a file.
-# Parameters:
-# - $1: File path
-bytes () {
-  wc -c < "$1" | tr -d ' '
-}
-
-# Function: free_bytes
-# Obtain the actual free space of a formatted floppy image using mtools.
-# Parameters:
-# - $1: Image path
-free_bytes () {
-  local actual
-
-  actual="$(mdir -i "$1" :: | awk '/bytes free/ {gsub(/[^0-9]/,"",$0); print $0}')" || return 1
-  case "$actual" in
-    ''|*[!0-9]*) return 1 ;;
-  esac
-  printf '%s\n' "$actual"
-}
-
-# Function: prepare_boot_sector
-# Extract the FreeDOS FAT12 boot sector from the pinned donor floppy image.
-prepare_boot_sector () {
-  extract bootsector 720k/x86BOOT.img "$STAGE_DIR/x86BOOT.img"
-  dd if="$STAGE_DIR/x86BOOT.img" bs=512 count=1 of="$STAGE_DIR/boot.bin" 2>/dev/null
-  [ "$(bytes "$STAGE_DIR/boot.bin")" = 512 ] || die 'invalid boot sector'
-}
-
-# Function: prepare_archive_manifest
-# Calculate upstream archive information once for all image manifests.
-prepare_archive_manifest () {
-  local row id name url digest ver lic verification
-
-  # I keep my local repos on OneDrive, which is sync'ed across multiple machines.
-  # However, that causes sometimes issue du to delays when synchronization occurs.
-  # Adding this little sleep here helps to avoid race conditions with OneDrive synchronization.
-  # It's totally not needed when you don't use OneDrive for your local repositories.
-  sleep 1
-
-  {
-    echo 'Upstream archives:'
-    for row in "${PINS[@]}"; do
-      IFS='|' read -r id name url digest ver lic <<< "$row"
-      case "$digest" in
-        sha1:*) verification="sha1 ${digest#sha1:}" ;;
-        *) verification="sha256 $digest" ;;
-      esac
-      printf '%s\n  url: %s\n  sha256: %s\n  verification: %s\n  license: %s\n' \
-        "$ver" "$url" "$(checksum 256 "$CACHE_DIR/$name")" "$verification" "$lic"
-    done
-  } > "$ARCHIVE_MANIFEST_FILE"
-}
-
-# Function: write_manifest
-# Record the image identity, archive provenance and payload hashes.
-# Parameters:
-# - $1: Payload directory
-# - $2: Image path
-# - $3: Size in KiB
-# - $4: Bootable (yes/no)
-# - $5: Actual free bytes
-# - $6 onwards: Payload filenames
-write_manifest () {
-  local payload="$1" artifact="$2" size="$3" boot="$4" actual="$5"
-  local file
-  shift 5
-
-  {
-    echo 'project: TPC DOS TCPDiag'
-    echo "builder_version: $VERSION"
-    echo "image: ${artifact##*/}"
-    echo "geometry_kib: $size"
-    echo "bootable_by_design: $boot"
-    echo "free_bytes: $actual"
-    echo "built_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "image_sha256: $(checksum 256 "$artifact")"
-    echo
-    cat "$ARCHIVE_MANIFEST_FILE"
-    echo
-    echo 'Files (bytes, SHA256):'
-    for file in "$@"; do
-      printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
-    done
-  } > "$artifact.manifest.txt"
 }
 
 # Function: make_image
@@ -539,20 +246,6 @@ finish_image () {
     echo "format: ${img##*/} ($size KiB)"
     mdir -i "$img" :: || die "cannot list image: $img"
   } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
-}
-
-# Function: report_payload
-# Display the size of each file in a payload.
-# Parameters:
-# - $1: Payload directory
-# - $2 onwards: Payload filenames
-report_payload () {
-  local payload="$1" file
-  shift
-
-  for file in "$@"; do
-    printf '%-14s %9d\n' "$file" "$(bytes "$payload/$file")"
-  done | sort
 }
 
 # Function: generate_nic_menu
@@ -850,31 +543,6 @@ build_images () {
   done
 }
 
-# Function: publish_outputs
-# Publish complete staged floppy image sets, replacing obsolete images.
-publish_outputs () {
-  local old="$STAGE_DIR/previous-images"
-  if [ -e "$IMAGE_DIR" ]; then
-    mv "$IMAGE_DIR" "$old" || die 'cannot stage previous image output'
-  fi
-  if ! mv "$OUTPUT_DIR" "$IMAGE_DIR"; then
-    if [ -e "$old" ]; then
-      mv "$old" "$IMAGE_DIR" || {
-        # Preserve the previous output even if recovery fails.
-        trap - EXIT
-        die "cannot restore previous images; saved at $old"
-      }
-    fi
-    die 'cannot publish image output'
-  fi
-}
-
-# Function: exit_function
-# Remove the temporary build directory on exit.
-exit_function () {
-  rm -rf "$STAGE_DIR"
-}
-
 # -----------------------
 # Init
 # -----------------------
@@ -902,6 +570,6 @@ prepare_archive_manifest
 prepare_boot_sector
 
 build_images
-publish_outputs
+publish_images
 
 echo "Images and manifests: $IMAGE_DIR"

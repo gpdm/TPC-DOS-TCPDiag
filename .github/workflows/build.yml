@@ -10,6 +10,7 @@ on:
       - 'files.conf'
       - 'dependencies.conf'
       - 'build.sh'
+      - 'lib/build/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
   workflow_call:
