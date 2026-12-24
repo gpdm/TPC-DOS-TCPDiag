@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.4"
+BUILD_LIB_COMMON__VER="0.2.5"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -437,7 +437,7 @@ prepare_boot_sector () {
 # Function: prepare_archive_manifest
 # Calculate upstream archive information once for all image manifests.
 prepare_archive_manifest () {
-  local row id name url digest ver lic verification
+  local row id name url digest ver lic verification actual
 
   # I keep my local repos on OneDrive, which is sync'ed across multiple machines.
   # However, that causes sometimes issue du to delays when synchronization occurs.
@@ -446,15 +446,16 @@ prepare_archive_manifest () {
   sleep 1
 
   {
-    echo 'Upstream archives:'
+    echo 'Upstream archives:' || return 1
     for row in "${PINS[@]}"; do
       IFS='|' read -r id name url digest ver lic <<< "$row"
       case "$digest" in
         sha1:*) verification="sha1 ${digest#sha1:}" ;;
         *) verification="sha256 $digest" ;;
       esac
+      actual="$(checksum 256 "$CACHE_DIR/$name")" || die "cannot checksum archive: $name"
       printf '%s\n  url: %s\n  sha256: %s\n  verification: %s\n  license: %s\n' \
-        "$ver" "$url" "$(checksum 256 "$CACHE_DIR/$name")" "$verification" "$lic"
+        "$ver" "$url" "$actual" "$verification" "$lic" || return 1
     done
   } > "$ARCHIVE_MANIFEST_FILE"
 }
@@ -465,11 +466,12 @@ prepare_archive_manifest () {
 # - $1: Payload directory
 # - $2 onwards: Payload filenames
 report_payload () {
-  local payload="$1" file
+  local payload="$1" file n
   shift
 
   for file in "$@"; do
-    printf '%-14s %9d\n' "$file" "$(bytes "$payload/$file")"
+    n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
+    printf '%-14s %9d\n' "$file" "$n" || return 1
   done | sort
 }
 
@@ -490,35 +492,55 @@ exit_function () {
 # - $6 onwards: Payload filenames
 write_manifest () {
   local payload="$1" artifact="$2" size="$3" boot="$4" actual="$5"
-  local file kind=image
+  local file kind=image archive_bytes built_utc artifact_digest n digest
   shift 5
 
   if [ "$size" = PORTABLE ]; then
     kind=archive
+    archive_bytes="$(bytes "$artifact")" || die "cannot read archive size: $artifact"
   fi
+  built_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || die "cannot determine build date"
+  artifact_digest="$(checksum 256 "$artifact")" || die "cannot checksum artifact: $artifact"
 
   {
-    echo "project: $PROJECT_NAME"
-    echo "builder_version: $VERSION"
-    echo "$kind: ${artifact##*/}"
+    echo "project: $PROJECT_NAME" || return 1
+    echo "builder_version: $VERSION" || return 1
+    echo "$kind: ${artifact##*/}" || return 1
     if [ "$kind" = image ]; then
-      echo "geometry_kib: $size"
-      echo "bootable_by_design: $boot"
-      echo "free_bytes: $actual"
+      echo "geometry_kib: $size" || return 1
+      echo "bootable_by_design: $boot" || return 1
+      echo "free_bytes: $actual" || return 1
     else
-      echo "archive_bytes: $(bytes "$artifact")"
-      echo "bootable_by_design: $boot"
+      echo "archive_bytes: $archive_bytes" || return 1
+      echo "bootable_by_design: $boot" || return 1
     fi
-    echo "built_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "${kind}_sha256: $(checksum 256 "$artifact")"
-    echo
-    cat "$ARCHIVE_MANIFEST_FILE"
-    echo
-    echo 'Files (bytes, SHA256):'
+    echo "built_utc: $built_utc" || return 1
+    echo "${kind}_sha256: $artifact_digest" || return 1
+    echo || return 1
+    cat "$ARCHIVE_MANIFEST_FILE" || die "cannot read archive manifest: $ARCHIVE_MANIFEST_FILE"
+    echo || return 1
+    echo 'Files (bytes, SHA256):' || return 1
     for file in "$@"; do
-      printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
+      n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
+      digest="$(checksum 256 "$payload/$file")" || die "cannot checksum file: $file"
+      printf '%s %s %s\n' "$file" "$n" "$digest" || return 1
     done
   } > "$artifact.manifest.txt"
+}
+
+# Function: validate_boot_payload
+# Check the ordered list intended for a bootable floppy.
+# KERNEL.SYS must be first and COMMAND.COM must be present.
+# Parameters:
+# - $@: Payload filenames in copy order
+validate_boot_payload () {
+  local file
+
+  [ "${1:-}" = KERNEL.SYS ] || die "KERNEL.SYS must be first"
+  for file in "$@"; do
+    [ "$file" != COMMAND.COM ] || return 0
+  done
+  die "COMMAND.COM must be a boot file"
 }
 
 # Function: make_image
@@ -543,6 +565,44 @@ make_image () {
   [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
 }
 
+# Function: copy_payload
+# Copy the staged payload and check the actual free space.
+# Return 1 if the payload cannot fit while retaining the runtime reserve.
+# Other failures stop the build.
+# Parameters:
+# - $1: Payload directory
+# - $2: Image path
+# - $3 onwards: Payload filenames
+copy_payload () {
+  local payload="$1" img="$2"
+  local file sub_dir actual n
+  shift 2
+
+  # Create the staged directory tree, including any new application directories.
+  find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
+    sub_dir="${sub_dir#"$payload/"}"
+    mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
+  done || die "cannot create directory tree in $img"
+
+  # Check actual free space before copying each file, so unrelated copy
+  # errors cannot be mistaken for insufficient floppy capacity.
+  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
+  for file in "$@"; do
+    n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
+    if [ "$actual" -lt "$((n + RESERVE))" ]; then
+      echo "Insufficient space for $file (reserve $RESERVE bytes): ${img##*/}"
+      return 1
+    fi
+    mcopy -i "$img" "$payload/$file" "::$file" || die "cannot copy $file to $img"
+    actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
+  done
+
+  if [ "$actual" -lt "$RESERVE" ]; then
+    echo "Runtime reserve not met: ${img##*/}"
+    return 1
+  fi
+}
+
 # Function: finish_image
 # Write the manifest and report after all files have been added.
 finish_image () {
@@ -554,7 +614,7 @@ finish_image () {
   {
     echo
     echo "$size KiB payload (bytes):"
-    report_payload "$payload" "$@"
+    report_payload "$payload" "$@" || die "cannot write payload report: $img"
     echo "format: ${img##*/} ($size KiB)"
     mdir -i "$img" :: || die "cannot list image: $img"
   } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
@@ -566,7 +626,8 @@ finish_image () {
 # - $1: Payload directory
 # - $2 onwards: Payload filenames
 compress_payload () {
-  local payload="$1" file
+  local payload="$1" file unpack_dir
+  local unpacked
   shift
 
   for file in "$@"; do
@@ -575,8 +636,12 @@ compress_payload () {
 
       echo "Decompress PKLITE: $file"
 
-      deark -m pklite -od "$STAGE_DIR" "$payload/$file"
-      mv -f "$STAGE_DIR/output.000.exe" "$payload/$file"
+      unpack_dir="$(mktemp -d "$STAGE_DIR/pklite.XXXXXX")" || die "cannot create PKLITE output directory"
+      deark -m pklite -od "$unpack_dir" "$payload/$file" || die "cannot decompress PKLITE: $file"
+      unpacked=("$unpack_dir"/*)
+      [ "${#unpacked[@]}" -eq 1 ] && [ -f "${unpacked[0]}" ] && [ -s "${unpacked[0]}" ] || die "unexpected PKLITE output: $file"
+      mv -f "${unpacked[0]}" "$payload/$file" || die "cannot replace PKLITE file: $file"
+      rmdir "$unpack_dir"
     fi
 
     "$UPX" --8086 --best "$payload/$file"

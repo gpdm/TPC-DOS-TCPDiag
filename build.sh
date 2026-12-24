@@ -30,44 +30,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # Functions
 # -----------------------
 
-# Function: copy_payload
-# Copy the staged payload and check the actual free space.
-# Return 1 if the payload cannot fit while retaining the runtime reserve.
-# Other failures stop the build.
-# Parameters:
-# - $1: Payload directory
-# - $2: Image path
-# - $3 onwards: Payload filenames
-copy_payload () {
-  local payload="$1" img="$2"
-  local file sub_dir actual n
-  shift 2
-
-  # Create the staged directory tree, including any new application directories.
-  find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
-    sub_dir="${sub_dir#"$payload/"}"
-    mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
-  done || die "cannot create directory tree in $img"
-
-  # Check actual free space before copying each file, so unrelated copy
-  # errors cannot be mistaken for insufficient floppy capacity.
-  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
-  for file in "$@"; do
-    n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
-    if [ "$actual" -lt "$((n + RESERVE))" ]; then
-      echo "Insufficient space for $file (reserve $RESERVE bytes): ${img##*/}"
-      return 1
-    fi
-    mcopy -i "$img" "$payload/$file" "::$file" || die "cannot copy $file to $img"
-    actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
-  done
-
-  if [ "$actual" -lt "$RESERVE" ]; then
-    echo "Runtime reserve not met: ${img##*/}"
-    return 1
-  fi
-}
-
 # Function: generate_nic_menu
 # Generate LOADNIC.BAT from the driver-to-disk mapping.
 generate_nic_menu () {
@@ -177,9 +139,9 @@ record_image () {
 }
 
 # Function: install_nic_menu
-# Replace the sizing placeholder and produce the final image manifests.
-# Function: install_nic_menu
 # Install the generated menu and produce the final image manifests.
+# No extra disk space was reserved for the NIC menu,
+# it just consumes available disk space from the RESERVE buffer.
 install_nic_menu () {
   local size="$1" list number payload img boot file
   local files
@@ -334,6 +296,7 @@ build_images () {
       prepare_payload "$payload" "$size" boot runtime net "$size"
     fi
 
+    validate_boot_payload "${PAYLOAD_FILES[@]}"
     img="$OUTPUT_DIR/$size/${size}_1.img"
     make_image "$img" "$size" DOS_TCPIP_1 yes
     copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "disk 1 payload does not fit $size KiB"
