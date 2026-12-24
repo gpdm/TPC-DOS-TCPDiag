@@ -6,11 +6,12 @@
 #
 # Project configuration:
 #   PROJECT_NAME, VERSION, RESERVE (bytes)
-#   REFRESH (ask/yes/no), UPX_MODE (YES/NO/SELECT)
+#   REFRESH (ask/yes/no), CLEAN_METADATA (ask/yes/no; defaults to ask)
+#   UPX_MODE (YES/NO/SELECT)
 #   UPX_SELECTION (format array for SELECT; unset or empty selects none)
 #
 # Directory and configuration paths:
-#   CACHE_DIR, IMAGE_DIR, DISTFILES_DIR
+#   PROJECT_DIR, BUILD_DIR, CACHE_DIR, IMAGE_DIR, DISTFILES_DIR
 #   SOURCES_FILE, FILES_FILE
 #
 # Caller-initialized arrays:
@@ -22,7 +23,8 @@
 # Library-managed variables:
 #   UPX, PAYLOAD_FILES, PAYLOAD_TARGETS, SELECTED_FILES
 
-BUILD_LIB_COMMON__VER="0.2.7"
+BUILD_LIB_COMMON__VER="0.2.8"
+CLEAN_METADATA="${CLEAN_METADATA:-ask}"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -38,17 +40,21 @@ die () {
 usage () {
   cat <<'USAGE'
 Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
+                  [--clean-metadata | --no-clean-metadata]
        ./build.sh --version
        ./build.sh --help
 
-  --refresh      Download all source archives again without asking.
-  --no-refresh   Reuse verified cached archives; download missing or invalid ones.
-  --disable-upx  Leave the original executables as supplied.
-  --enable-upx   Compress marked executables for all builds.
-  --version      Display the builder version.
-  --help         Display this help.
+  --refresh            Download all source archives again without asking.
+  --no-refresh         Reuse verified cached archives; download missing or invalid ones.
+  --disable-upx        Leave the original executables as supplied.
+  --enable-upx         Compress marked executables for all builds.
+  --clean-metadata     Delete macOS metadata files without asking.
+  --no-clean-metadata  Abort if macOS metadata files are found.
+  --version            Display the builder version.
+  --help               Display this help.
 
 * Without a refresh option, asks to refresh already cached ZIP archives.
+* Without a metadata option, asks before deleting macOS metadata files.
 USAGE
 }
 
@@ -57,6 +63,8 @@ USAGE
 # Parameters:
 # - $@: Command line arguments
 parse_args () {
+  local upx_option="" metadata_option=""
+
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --refresh)
@@ -68,10 +76,24 @@ parse_args () {
         REFRESH=no
         ;;
       --disable-upx)
+        [ "$upx_option" != YES ] || die 'conflicting UPX options'
+        upx_option=NO
         UPX_MODE=NO
         ;;
       --enable-upx)
+        [ "$upx_option" != NO ] || die 'conflicting UPX options'
+        upx_option=YES
         UPX_MODE=YES
+        ;;
+      --clean-metadata)
+        [ "$metadata_option" != no ] || die 'conflicting metadata options'
+        metadata_option=yes
+        CLEAN_METADATA=yes
+        ;;
+      --no-clean-metadata)
+        [ "$metadata_option" != yes ] || die 'conflicting metadata options'
+        metadata_option=no
+        CLEAN_METADATA=no
         ;;
       --version)
         echo "$PROJECT_NAME $VERSION"
@@ -96,10 +118,63 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip dd mktemp awk wc tr cp mformat mcopy mdir shasum tee deark "$@"; do
+  for tool in curl unzip dd mktemp awk wc tr cp mformat mcopy mdir shasum tee deark find "$@"; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
   UPX="$(command -v upx || command -v upx-ucl)" || die "required tool missing: upx"
+}
+
+# Function: check_metadata
+# Check for macOS metadata files outside the Git and build directories.
+# Ask before removing them unless overridden.
+check_metadata () {
+  local file answer scanned=no
+  local files=()
+
+  # Use an empty record to confirm that find completed successfully.
+  while IFS= read -r -d '' file; do
+    if [ -z "$file" ]; then
+      scanned=yes
+      break
+    fi
+    files+=("$PROJECT_DIR/${file#./}")
+  done < <(
+    cd "$PROJECT_DIR" &&
+    find . \( -path './.git' -o -path "./${BUILD_DIR#"$PROJECT_DIR/"}" \) -prune -o \
+      -type f \( -name '.DS_Store' -o -name '._*' \) -print0 &&
+    printf '\0'
+  )
+  [ "$scanned" = yes ] || die 'cannot scan project for metadata files'
+  [ "${files[0]+yes}" = yes ] || return 0
+
+  if [ "$CLEAN_METADATA" != yes ]; then
+    echo 'macOS metadata files found:'
+    printf '  %s\n' "${files[@]}"
+  fi
+
+  case "$CLEAN_METADATA" in
+    yes) ;;
+    no) die 'macOS metadata files found; use --clean-metadata to remove them' ;;
+    ask)
+      while true; do
+        printf 'Delete these files now? [y/N] '
+        if ! IFS= read -r answer; then
+          die 'no answer received; use --clean-metadata or --no-clean-metadata for unattended builds'
+        fi
+        case "$answer" in
+          y|Y|yes|YES|Yes) break ;;
+          ''|n|N|no|NO|No) die 'metadata cleanup declined; build aborted' ;;
+          *) echo 'Please answer yes or no.' ;;
+        esac
+      done
+      ;;
+    *) die "invalid metadata option: $CLEAN_METADATA" ;;
+  esac
+
+  for file in "${files[@]}"; do
+    rm -f "$file" || die "cannot remove metadata file: $file"
+    echo "Removed metadata file: $file"
+  done
 }
 
 # Function: load_sources
@@ -610,7 +685,7 @@ copy_payload () {
   shift 2
 
   # Create only directories required by the selected files.
-  find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
+  find "$payload" -mindepth 1 -type d | sort | while IFS= read -r sub_dir; do
     sub_dir="${sub_dir#"$payload/"}"
     for file in "$@"; do
       if [[ "$file" == "$sub_dir/"* ]]; then
@@ -680,8 +755,8 @@ compress_payload () {
       rmdir "$unpack_dir"
     fi
 
-    "$UPX" --8086 --best "$payload/$file"
-    "$UPX" -t "$payload/$file"
+    "$UPX" --8086 --best "$payload/$file" || die "cannot compress with UPX: $file"
+    "$UPX" -t "$payload/$file" || die "UPX integrity test failed: $file"
   done
 }
 

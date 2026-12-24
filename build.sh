@@ -276,7 +276,7 @@ build_driver_disks () {
 # Function: build_images
 # Build all four floppy formats from the file table and NIC directories.
 build_images () {
-  local payload size number boot driver img
+  local payload size number boot img
 
   [ -d "$DISTFILES_DIR/NIC" ] || die "missing driver directory: $DISTFILES_DIR/NIC"
   [ -f "$DEPENDENCIES_FILE" ] || die "missing dependency table: $DEPENDENCIES_FILE"
@@ -337,7 +337,8 @@ build_images () {
 # -----------------------
 
 parse_args "$@"
-check_tools mmd find
+check_tools mmd
+check_metadata
 
 mkdir -p "$CACHE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
