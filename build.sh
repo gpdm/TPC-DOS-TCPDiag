@@ -137,24 +137,6 @@ make_image () {
 
 }
 
-# Function: finish_image
-# Write the manifest and report after all files have been added.
-finish_image () {
-  local payload="$1" size="$2" number="$3" boot="$4"
-  local img="$OUTPUT_DIR/$size/${size}_${number}.img" actual
-  shift 4
-
-  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
-  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
-  {
-    echo
-    echo "$size KiB payload (bytes):"
-    report_payload "$payload" "$@"
-    echo "format: ${img##*/} ($size KiB)"
-    mdir -i "$img" :: || die "cannot list image: $img"
-  } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
-}
-
 # Function: generate_nic_menu
 # Generate LOADNIC.BAT from the driver-to-disk mapping.
 generate_nic_menu () {
@@ -290,7 +272,7 @@ install_nic_menu () {
     done < "$list"
 
     files+=("RUNTIME/LOADNIC.BAT")
-    finish_image "$payload" "$size" "$number" "$boot" "${files[@]}"
+    finish_image "$payload" "$img" "$size" "$boot" "${files[@]}"
   done
 }
 

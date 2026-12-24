@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.1"
+BUILD_LIB_COMMON__VER="0.2.2"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -436,6 +436,23 @@ write_manifest () {
       printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
     done
   } > "$artifact.manifest.txt"
+}
+
+# Function: finish_image
+# Write the manifest and report after all files have been added.
+finish_image () {
+  local payload="$1" img="$2" size="$3" boot="$4" actual
+  shift 4
+
+  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
+  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
+  {
+    echo
+    echo "$size KiB payload (bytes):"
+    report_payload "$payload" "$@"
+    echo "format: ${img##*/} ($size KiB)"
+    mdir -i "$img" :: || die "cannot list image: $img"
+  } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
 }
 
 # Function: compress_payload
