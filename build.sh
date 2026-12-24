@@ -30,60 +30,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # Functions
 # -----------------------
 
-# Function: prepare_payload
-# Assemble the selected edition from the central distribution file table.
-# Populate the file list used for image creation.
-# Parameters:
-# - $1: Payload directory
-# - $2: Floppy format in KiB
-# - $3 onwards: Target groups to include
-prepare_payload () {
-  local payload="$1" format="$2"
-  local row file component member targets upx dest out target selected
-  shift 2
-
-  PAYLOAD_FILES=()
-  mkdir -p "$payload"
-
-  for row in "${FILE_ROWS[@]}"; do
-    IFS='|' read -r file component member targets upx <<< "$row"
-
-    # the 360k dist gets SVARcom instead of FreeCOM
-    if [ "$file" = COMMAND.COM ] && [ "$format" = 360 ]; then
-      component=svarcom
-      member=COMMAND.COM
-    fi
-
-    selected=no
-    for target in "$@"; do
-      if [[ ",$targets," == *",$target,"* ]]; then
-        selected=yes
-        break
-      fi
-    done
-    [ "$selected" = yes ] || continue
-
-    dest="$file"
-    out="$payload/$dest"
-    [ ! -e "$out" ] || die "duplicate destination: $dest ($format)"
-    mkdir -p "${out%/*}"
-
-    if [ "$component" = dist ]; then
-      copy_distfile "$file" "$out" "$format"
-    else
-      extract "$component" "${member:-${file##*/}}" "$out"
-    fi
-
-    if [ "$upx" = yes ] && [ "$UPX_MODE" = yes ]; then
-      compress_payload "$payload" "$dest"
-    fi
-
-    PAYLOAD_FILES+=("$dest")
-  done
-
-  [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
-}
-
 # Function: copy_payload
 # Copy the staged payload and check the actual free space.
 # Return 1 if the payload cannot fit while retaining the runtime reserve.
@@ -333,7 +279,7 @@ build_driver_disks () {
       number=$((number + 1))
       boot=no
       payload="$STAGE_DIR/payload-$size-$number"
-      prepare_payload "$payload" "$size" runtime
+      prepare_payload "$payload" "$size" runtime "$size"
       img="$OUTPUT_DIR/$size/${size}_${number}.img"
       make_image "$img" "$size" "DOS_TCPIP_$number" no
       copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
@@ -383,9 +329,9 @@ build_images () {
     payload="$STAGE_DIR/payload-$size-1"
 
     if [ "$size" = 360 ]; then
-      prepare_payload "$payload" "$size" boot runtime
+      prepare_payload "$payload" "$size" boot runtime "$size"
     else
-      prepare_payload "$payload" "$size" boot runtime net
+      prepare_payload "$payload" "$size" boot runtime net "$size"
     fi
 
     img="$OUTPUT_DIR/$size/${size}_1.img"
@@ -396,7 +342,7 @@ build_images () {
       360)
         record_image "$size" 1 "${PAYLOAD_FILES[@]}"
         payload="$STAGE_DIR/payload-$size-2"
-        prepare_payload "$payload" "$size" runtime net
+        prepare_payload "$payload" "$size" runtime net "$size"
         img="$OUTPUT_DIR/$size/${size}_2.img"
         make_image "$img" "$size" DOS_TCPIP_2 no
         copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
@@ -412,7 +358,7 @@ build_images () {
     if [ "$number" -ne 1 ]; then
       boot=no
       payload="$STAGE_DIR/payload-$size-$number"
-      prepare_payload "$payload" "$size" runtime
+      prepare_payload "$payload" "$size" runtime "$size"
       img="$OUTPUT_DIR/$size/${size}_${number}.img"
       make_image "$img" "$size" "DOS_TCPIP_$number" no
       copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
@@ -444,7 +390,7 @@ mkdir -p "$OUTPUT_DIR"
 # -----------------------
 
 load_sources
-load_files boot runtime net
+load_files boot runtime net "${SIZES[@]}"
 fetch_sources
 prepare_archive_manifest
 prepare_boot_sector

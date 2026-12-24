@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.3"
+BUILD_LIB_COMMON__VER="0.2.4"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -319,6 +319,89 @@ copy_distfile () {
     source="$variant"
   fi
   cp "$source" "$out"
+}
+
+# Function: targets_match
+# Return 0 if a comma separated target list contains any requested target.
+# Parameters:
+# - $1: Target list from files.conf
+# - $2 onwards: Requested targets
+targets_match () {
+  local targets="$1" target
+  shift
+  for target in "$@"; do
+    [[ ",$targets," == *",$target,"* ]] && return 0
+  done
+  return 1
+}
+
+# Function: prepare_payload
+# Stage selected files in files.conf order, once per selected row.
+# Parameters:
+# - $1: Payload directory (new or empty)
+# - $2: Floppy format in KiB or PORTABLE (flat, uncompressed)
+# - $3 onwards: Target groups to include (any match, at least one group)
+# Requested groups without matching entries are ignored.
+# Inputs: FILE_ROWS from load_files, UPX_MODE, existing extraction environment.
+# Outputs: PAYLOAD_FILES (staged destination names), PAYLOAD_TARGETS (their
+# corresponding comma separated target lists). Both arrays are reset.
+# Does not allocate disks, change file order or validate boot file placement.
+# Stop the build on errors, including duplicate destinations or no files selected.
+prepare_payload () {
+  local payload="$1" format="$2"
+  local row file component member targets upx dest out
+  shift 2
+
+  PAYLOAD_FILES=()
+  PAYLOAD_TARGETS=()
+  mkdir -p "$payload"
+
+  for row in "${FILE_ROWS[@]}"; do
+    IFS='|' read -r file component member targets upx <<< "$row"
+    targets_match "$targets" "$@" || continue
+
+    dest="$file"
+    if [ "$format" = PORTABLE ]; then
+      dest="${file##*/}"
+    fi
+    out="$payload/$dest"
+    [ ! -e "$out" ] || die "duplicate destination: $dest ($format)"
+    mkdir -p "${out%/*}"
+
+    if [ "$component" = dist ]; then
+      copy_distfile "$file" "$out" "$format"
+    else
+      extract "$component" "${member:-${file##*/}}" "$out"
+    fi
+
+    if [ "$upx" = yes ] && [ "$format" != PORTABLE ]; then
+      if [ "$UPX_MODE" = yes ] || { [ "$format" = 360 ] && [ "$UPX_MODE" = auto ]; }; then
+        compress_payload "$payload" "$dest"
+      fi
+    fi
+
+    PAYLOAD_FILES+=("$dest")
+    PAYLOAD_TARGETS+=("$targets")
+  done
+
+  [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
+}
+
+# Function: select_payload_files
+# Filter the most recently prepared payload by target group, preserving order.
+# Parameters:
+# - $@: Target groups to include (any match)
+# Output: SELECTED_FILES array (reset; may be empty).
+# Call before modifying PAYLOAD_FILES. Does not change the staged files or
+# the PAYLOAD_FILES and PAYLOAD_TARGETS arrays.
+select_payload_files () {
+  local i
+  SELECTED_FILES=()
+  for i in "${!PAYLOAD_FILES[@]}"; do
+    if targets_match "${PAYLOAD_TARGETS[i]}" "$@"; then
+      SELECTED_FILES+=("${PAYLOAD_FILES[i]}")
+    fi
+  done
 }
 
 # Function: bytes
