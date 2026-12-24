@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.5"
+BUILD_LIB_COMMON__VER="0.2.6"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -23,7 +23,7 @@ Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
   --refresh      Download all source archives again without asking.
   --no-refresh   Reuse verified cached archives; download missing or invalid ones.
   --disable-upx  Leave the original executables as supplied.
-  --enable-upx   Compress marked executables for all floppy formats.
+  --enable-upx   Compress marked executables for all builds.
   --version      Display the builder version.
   --help         Display this help.
 
@@ -47,10 +47,10 @@ parse_args () {
         REFRESH=no
         ;;
       --disable-upx)
-        UPX_MODE=no
+        UPX_MODE=NO
         ;;
       --enable-upx)
-        UPX_MODE=yes
+        UPX_MODE=YES
         ;;
       --version)
         echo "$PROJECT_NAME $VERSION"
@@ -339,18 +339,30 @@ targets_match () {
 # Stage selected files in files.conf order, once per selected row.
 # Parameters:
 # - $1: Payload directory (new or empty)
-# - $2: Floppy format in KiB or PORTABLE (flat, uncompressed)
+# - $2: Floppy format in KiB or PORTABLE (flat layout)
 # - $3 onwards: Target groups to include (any match, at least one group)
 # Requested groups without matching entries are ignored.
-# Inputs: FILE_ROWS from load_files, UPX_MODE, existing extraction environment.
+# Inputs: FILE_ROWS from load_files, UPX_MODE (YES, NO or SELECT),
+# UPX_SELECTION (formats for SELECT), existing extraction environment.
 # Outputs: PAYLOAD_FILES (staged destination names), PAYLOAD_TARGETS (their
 # corresponding comma separated target lists). Both arrays are reset.
 # Does not allocate disks, change file order or validate boot file placement.
 # Stop the build on errors, including duplicate destinations or no files selected.
 prepare_payload () {
   local payload="$1" format="$2"
-  local row file component member targets upx dest out
+  local row file component member targets upx dest out use_upx=no
   shift 2
+
+  case "$UPX_MODE" in
+    YES) use_upx=yes ;;
+    NO) ;;
+    SELECT)
+      if targets_match "$format" ${UPX_SELECTION[@]+"${UPX_SELECTION[@]}"}; then
+        use_upx=yes
+      fi
+      ;;
+    *) die "invalid UPX mode: $UPX_MODE" ;;
+  esac
 
   PAYLOAD_FILES=()
   PAYLOAD_TARGETS=()
@@ -374,10 +386,8 @@ prepare_payload () {
       extract "$component" "${member:-${file##*/}}" "$out"
     fi
 
-    if [ "$upx" = yes ] && [ "$format" != PORTABLE ]; then
-      if [ "$UPX_MODE" = yes ] || { [ "$format" = 360 ] && [ "$UPX_MODE" = auto ]; }; then
-        compress_payload "$payload" "$dest"
-      fi
+    if [ "$upx" = yes ] && [ "$use_upx" = yes ]; then
+      compress_payload "$payload" "$dest"
     fi
 
     PAYLOAD_FILES+=("$dest")
