@@ -1,7 +1,7 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.2"
+BUILD_LIB_COMMON__VER="0.2.3"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -436,6 +436,28 @@ write_manifest () {
       printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
     done
   } > "$artifact.manifest.txt"
+}
+
+# Function: make_image
+# Create and format an empty floppy image, then verify its size.
+# Parameters:
+# - $1: Image path
+# - $2: Size in KiB
+# - $3: Volume label
+# - $4: Bootable (yes/no)
+make_image () {
+  local img="$1" size="$2" label="$3" boot="$4"
+
+  mkdir -p "${img%/*}" || die "cannot create output directory: ${img%/*}"
+  rm -f "$img" || die "cannot remove staged image: $img"
+
+  if [ "$boot" = yes ]; then
+    mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" :: || die "cannot format $img"
+  else
+    mformat -i "$img" -C -f "$size" -v "$label" :: || die "cannot format $img"
+  fi
+
+  [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
 }
 
 # Function: finish_image

@@ -84,31 +84,18 @@ prepare_payload () {
   [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
 }
 
-# Function: make_image
-# Format a staged floppy, copy its payload and check the actual free space.
+# Function: copy_payload
+# Copy the staged payload and check the actual free space.
 # Return 1 if the payload cannot fit while retaining the runtime reserve.
 # Other failures stop the build.
 # Parameters:
 # - $1: Payload directory
-# - $2: Size in KiB
-# - $3: Disk number
-# - $4: Volume label
-# - $5: Bootable (yes/no)
-# - $6 onwards: Payload filenames
-make_image () {
-  local payload="$1" size="$2" number="$3" label="$4" boot="$5"
-  local img file sub_dir actual n
-  shift 5
-
-  img="$OUTPUT_DIR/$size/${size}_${number}.img"
-  mkdir -p "$OUTPUT_DIR/$size" || die "cannot create output directory: $size"
-  rm -f "$img" || die "cannot remove staged image: $img"
-
-  if [ "$boot" = yes ]; then
-    mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" :: || die "cannot format $img"
-  else
-    mformat -i "$img" -C -f "$size" -v "$label" :: || die "cannot format $img"
-  fi
+# - $2: Image path
+# - $3 onwards: Payload filenames
+copy_payload () {
+  local payload="$1" img="$2"
+  local file sub_dir actual n
+  shift 2
 
   # Create the staged directory tree, including any new application directories.
   find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
@@ -129,12 +116,10 @@ make_image () {
     actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
   done
 
-  [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
   if [ "$actual" -lt "$RESERVE" ]; then
     echo "Runtime reserve not met: ${img##*/}"
     return 1
   fi
-
 }
 
 # Function: generate_nic_menu
@@ -349,9 +334,9 @@ build_driver_disks () {
       boot=no
       payload="$STAGE_DIR/payload-$size-$number"
       prepare_payload "$payload" "$size" runtime
-      make_image "$payload" "$size" "$number" "DOS_TCPIP_$number" no "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
-
       img="$OUTPUT_DIR/$size/${size}_${number}.img"
+      make_image "$img" "$size" "DOS_TCPIP_$number" no
+      copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
       try_driver "$payload" "$img" "$driver" "$dependencies" || die "driver ${driver##*/} does not fit an empty $size KiB driver disk"
     fi
 
@@ -383,7 +368,7 @@ build_driver_disks () {
 # Function: build_images
 # Build all four floppy formats from the file table and NIC directories.
 build_images () {
-  local payload size number boot driver
+  local payload size number boot driver img
 
   [ -d "$DISTFILES_DIR/NIC" ] || die "missing driver directory: $DISTFILES_DIR/NIC"
   [ -f "$DEPENDENCIES_FILE" ] || die "missing dependency table: $DEPENDENCIES_FILE"
@@ -403,14 +388,18 @@ build_images () {
       prepare_payload "$payload" "$size" boot runtime net
     fi
 
-    make_image "$payload" "$size" 1 DOS_TCPIP_1 yes "${PAYLOAD_FILES[@]}" || die "disk 1 payload does not fit $size KiB"
+    img="$OUTPUT_DIR/$size/${size}_1.img"
+    make_image "$img" "$size" DOS_TCPIP_1 yes
+    copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "disk 1 payload does not fit $size KiB"
 
     case "$size" in
       360)
         record_image "$size" 1 "${PAYLOAD_FILES[@]}"
         payload="$STAGE_DIR/payload-$size-2"
         prepare_payload "$payload" "$size" runtime net
-        make_image "$payload" "$size" 2 DOS_TCPIP_2 no "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
+        img="$OUTPUT_DIR/$size/${size}_2.img"
+        make_image "$img" "$size" DOS_TCPIP_2 no
+        copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "disk 2 payload does not fit $size KiB"
         record_image "$size" 2 "${PAYLOAD_FILES[@]}"
         number=3
         ;;
@@ -424,7 +413,9 @@ build_images () {
       boot=no
       payload="$STAGE_DIR/payload-$size-$number"
       prepare_payload "$payload" "$size" runtime
-      make_image "$payload" "$size" "$number" "DOS_TCPIP_$number" no "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
+      img="$OUTPUT_DIR/$size/${size}_${number}.img"
+      make_image "$img" "$size" "DOS_TCPIP_$number" no
+      copy_payload "$payload" "$img" "${PAYLOAD_FILES[@]}" || die "runtime does not fit $size KiB"
     fi
 
     build_driver_disks "$payload" "$size" "$number" "$boot"
