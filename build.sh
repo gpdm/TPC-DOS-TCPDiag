@@ -157,7 +157,7 @@ install_nic_menu () {
     [ "$number" != 1 ] || boot=yes
 
     cp "$NIC_MENU" "$payload/RUNTIME/LOADNIC.BAT"
-    mcopy -i "$img" "$NIC_MENU" ::RUNTIME/LOADNIC.BAT
+    mcopy -i "$img" "$NIC_MENU" ::RUNTIME/LOADNIC.BAT || die "cannot copy LOADNIC.BAT to $img"
 
     files=()
     while IFS= read -r file; do

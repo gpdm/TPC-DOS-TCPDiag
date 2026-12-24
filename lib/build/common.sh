@@ -1,7 +1,28 @@
 # Common functions for TPC's various DOS build scripts.
 # This is shared accross projects.
 
-BUILD_LIB_COMMON__VER="0.2.6"
+# Caller contract for distribution builders:
+# Bash 3.2 or newer, set -euo pipefail, export LC_ALL=C.
+#
+# Project configuration:
+#   PROJECT_NAME, VERSION, RESERVE (bytes)
+#   REFRESH (ask/yes/no), UPX_MODE (YES/NO/SELECT)
+#   UPX_SELECTION (format array for SELECT; unset or empty selects none)
+#
+# Directory and configuration paths:
+#   CACHE_DIR, IMAGE_DIR, DISTFILES_DIR
+#   SOURCES_FILE, FILES_FILE
+#
+# Caller-initialized arrays:
+#   PINS=(), FILE_ROWS=()
+#
+# Set during workspace initialization:
+#   STAGE_DIR, OUTPUT_DIR, ARCHIVE_MANIFEST_FILE
+#
+# Library-managed variables:
+#   UPX, PAYLOAD_FILES, PAYLOAD_TARGETS, SELECTED_FILES
+
+BUILD_LIB_COMMON__VER="0.2.7"
 
 # Function: die
 # Print a fatal error and stop the build.
@@ -588,10 +609,15 @@ copy_payload () {
   local file sub_dir actual n
   shift 2
 
-  # Create the staged directory tree, including any new application directories.
+  # Create only directories required by the selected files.
   find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
     sub_dir="${sub_dir#"$payload/"}"
-    mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
+    for file in "$@"; do
+      if [[ "$file" == "$sub_dir/"* ]]; then
+        mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
+        break
+      fi
+    done
   done || die "cannot create directory tree in $img"
 
   # Check actual free space before copying each file, so unrelated copy
