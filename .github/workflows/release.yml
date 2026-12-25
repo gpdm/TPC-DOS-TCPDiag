@@ -1,4 +1,5 @@
-name: Draft TPC-DOS-TCPDiag release
+name: Draft release
+run-name: Draft ${{ github.event.repository.name }} release
 
 on:
   push:
@@ -11,7 +12,8 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
-
+    secrets: inherit
+    
   release:
     needs: build
     runs-on: ubuntu-24.04
@@ -25,14 +27,14 @@ jobs:
       - name: Download disk images and manifests
         uses: actions/download-artifact@v4
         with:
-          name: TPC-DOS-TCPDiag
+          name: ${{ github.event.repository.name }}
           path: images
 
       - name: Prepare release packages
         run: |
           mkdir -p release
           for size in 360 720 1200 1440; do
-            zip -j "release/TPC-DOS-TCPDiag-${GITHUB_REF_NAME}-${size}K.zip" \
+            zip -j "release/${{ github.event.repository.name }}-${GITHUB_REF_NAME}-${size}K.zip" \
               images/"$size"/*.img \
               images/"$size"/*.img.manifest.txt \
               THIRD_PARTY_NOTICES.txt
