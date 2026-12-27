@@ -41,7 +41,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y upx-ucl mtools curl unzip libdigest-sha-perl
+          sudo apt-get install -y upx-ucl mtools curl unzip libdigest-sha-perl greaseweazle
 
       - name: Install Deark
         run: |
@@ -58,10 +58,10 @@ jobs:
           fi
 
       - name: Build disk images
-        run: bash ./build.sh --no-refresh
+        run: bash ./build.sh --no-refresh --build-hfe --build-kryoflux
 
       - name: Upload disk images and manifests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ github.event.repository.name }}
           path: BUILD/images/

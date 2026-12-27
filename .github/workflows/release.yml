@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Download disk images and manifests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ github.event.repository.name }}
           path: images
@@ -34,15 +34,29 @@ jobs:
         run: |
           mkdir -p release
           for size in 360 720 1200 1440; do
-            zip -j "release/${{ github.event.repository.name }}-${GITHUB_REF_NAME}-${size}K.zip" \
-              images/"$size"/*.img \
-              images/"$size"/*.img.manifest.txt \
-              THIRD_PARTY_NOTICES.txt
+            (
+              cd "images/$size"
+              zip -r "../../release/${{ github.event.repository.name }}-${GITHUB_REF_NAME}-${size}K.ZIP" .
+            )
           done
 
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/*.zip \
-            --draft --verify-tag --generate-notes
+          NOTES=$(cat <<'EOF'
+          ## Release Notes
+
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+          ## Changelog
+          EOF
+          )
+
+          gh release create "$GITHUB_REF_NAME" release/*.ZIP \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "${{ github.event.repository.name }} ${GITHUB_REF_NAME#v}" \
+            --draft \
+            --verify-tag \
+            --notes "$NOTES" \
+            --generate-notes
